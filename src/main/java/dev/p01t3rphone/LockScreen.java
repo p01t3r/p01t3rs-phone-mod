@@ -1,0 +1,72 @@
+package dev.p01t3rphone;
+
+import dev.p01t3rphone.EssentialBridge.Chat;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
+import net.minecraft.network.chat.Component;
+
+/** Shown each time the phone comes out (if turned on): clock, date and new messages. Click to unlock. */
+final class LockScreen {
+    static boolean locked;
+
+    private LockScreen() {
+    }
+
+    static void draw(Canvas c) {
+        int W = PhoneUI.W, H = PhoneUI.H;
+        Theme.Wallpaper wp = Theme.wallpaper();
+        int ink = wp.light() ? 0xFF15151A : 0xFFFFFFFF;
+        c.gradient(0, 0, W, H, wp.top(), wp.bottom(), 0);
+        c.hit(0, 0, W, H, p -> unlock());
+        PhoneUI.statusBar(c, ink);
+        c.tinted(Tex.LOCK, Math.round(W / 2F - 8), 10, 16, 16, ink, 2);   // padlock
+        String d = PhoneUI.fit(c, LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.ENGLISH)), W - 6);
+        c.text(d, Math.round((W - c.width(d)) / 2F), 28, ink);
+        String t = PhoneUI.clock();
+        int big = c.width(t) * 3 <= W - 6 ? 3 : 2;
+        c.text(Component.literal(t).getVisualOrderText(), Math.round((W - c.width(t) * big) / 2F), 39, ink, big);
+
+        // notifications: unread chats, newest first
+        float y = 39 + 8 * big + 10;
+        int shown = 0;
+        for (Chat ch : EssentialBridge.chats) {
+            if (ch.unread() <= 0) continue;
+            if (y + 24 > H - 16 || shown >= 4) break;
+            c.round(4, y, W - 4, y + 22, 2, 0xFF2C2C32, 2);
+            c.face(People.skin(ch.face()), 7, y + 3, 16, 3);
+            c.text(PhoneUI.fit(c, ch.title(), W - 34), 27, y + 3, 0xFFFFFFFF);
+            c.text(PhoneUI.fit(c, ch.preview(), W - 34), 27, y + 12, 0xFFB4B4BA);
+            c.hit(4, y, W - 4, y + 22, p -> {
+                unlock();
+                PhoneUI.openChat(ch);
+            });
+            y += 25;
+            shown++;
+        }
+        if (VoiceBridge.incoming != null) {
+            String s = PhoneUI.fit(c, VoiceBridge.incoming.from() + " is calling", W - 10);
+            c.round(4, y, W - 4, y + 14, 2, 0xFF1E7A3A, 2);
+            c.text(s, Math.round((W - c.width(s)) / 2F), y + 3, 0xFFFFFFFF);
+            c.hit(4, y, W - 4, y + 14, p -> {
+                unlock();
+                PhoneUI.open(PhoneUI.Page.CALLS);
+            });
+        }
+        String hint = PhoneUI.fit(c, "Click to unlock", W - 6);
+        c.text(hint, Math.round((W - c.width(hint)) / 2F), H - 11, ink);
+    }
+
+    static void lock() {
+        if (locked) return;
+        locked = true;
+        PhoneUI.clickSound();
+        PhoneUI.unfocus();
+    }
+
+    static void unlock() {
+        if (!locked) return;
+        locked = false;
+        PhoneUI.clickSound();
+    }
+}

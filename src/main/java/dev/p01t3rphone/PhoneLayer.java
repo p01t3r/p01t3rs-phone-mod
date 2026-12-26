@@ -1,0 +1,53 @@
+package dev.p01t3rphone;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.model.player.PlayerModel;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.entity.RenderLayerParent;
+import net.minecraft.client.renderer.entity.layers.RenderLayer;
+import net.minecraft.client.renderer.entity.state.AvatarRenderState;
+import net.minecraft.client.renderer.item.ItemStackRenderState;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.world.item.ItemDisplayContext;
+import org.joml.Matrix4f;
+
+/**
+ * Third person: the phone held in front of the chest with both hands, screen tilted up toward the face.
+ * Works in the player model's own space (y points down, the face looks toward -z, units are blocks).
+ */
+public final class PhoneLayer extends RenderLayer<AvatarRenderState, PlayerModel> {
+    /** Phone centre, between the two hands (see the arm angles in PlayerModelMixin). */
+    static final float SCALE = 0.70F;   // twice the old size
+    // The hands end about (0, 8.9, -6.4) model pixels from the neck (arm angles in PlayerModelMixin). The phone's
+    // bottom edge rests on top of them, (0, 0.43, -0.40), and it reaches up and away from there along its top-edge
+    // direction (0, -0.305, -0.952) by half its height (0.35): so the hands hold the bottom of the phone.
+    static final float X = 0, Y = 0.43F - 0.305F * SCALE / 2, Z = -0.40F - 0.952F * SCALE / 2;
+
+    public PhoneLayer(RenderLayerParent<AvatarRenderState, PlayerModel> parent) {
+        super(parent);
+    }
+
+    @Override
+    public void submit(PoseStack ps, SubmitNodeCollector out, int light, AvatarRenderState state, float yRot, float xRot) {
+        if (!(state instanceof PhoneHolder h) || !h.p01t3rphone$holding()) return;
+        Minecraft mc = Minecraft.getInstance();
+        // screen faces up and a little back toward the eyes; the phone's top edge points away from the body
+        float nx = 0, ny = -0.952F, nz = 0.305F;   // screen direction
+        float ux = 0, uy = -0.305F, uz = -0.952F;  // top edge direction
+        Matrix4f m = new Matrix4f(
+                -1, 0, 0, 0,
+                ux, uy, uz, 0,
+                nx, ny, nz, 0,
+                X, Y, Z, 1);
+        ps.pushPose();
+        // follow the arms when they move from their usual place (crouching lowers them 3.2 pixels)
+        var arm = getParentModel().rightArm;
+        var rest = arm.getInitialPose();
+        ps.translate(0, (arm.y - rest.y()) / 16F, (arm.z - rest.z()) / 16F);
+        ps.mulPose(m);
+        ps.scale(SCALE, SCALE, SCALE);
+        PhoneItem.submit(ps, out, light);
+        ps.popPose();
+    }
+}

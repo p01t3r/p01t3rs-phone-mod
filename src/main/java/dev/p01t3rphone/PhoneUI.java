@@ -1,0 +1,901 @@
+package dev.p01t3rphone;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import dev.p01t3rphone.EssentialBridge.Chat;
+import dev.p01t3rphone.EssentialBridge.Msg;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.function.Consumer;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FormattedText;
+import net.minecraft.network.chat.Style;
+import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.util.StringUtil;
+import net.minecraft.util.Util;
+
+/**
+ * The phone's screen: home, the chat app (list + a chat) and the settings app ({@link SettingsApp}).
+ * Sizes are in phone pixels; the screen is W x H, which depends on the Display Zoom setting.
+ * Clicks use the areas registered while drawing the last frame, so what you click is what you see.
+ */
+final class PhoneUI {
+    /** Screen size in phone pixels at 100% text size: the 6x10 texel screen of the texture. */
+    private static final int BASE_W = 102;
+    static int W = 102, H = 170;
+    /** Settings as currently applied; a slider being dragged only takes effect on release, so the screen doesn't jump under the mouse. */
+    static int appliedText = 100, appliedSize = 100;
+
+    enum Page { HOME, LIST, CHAT, SETTINGS, PHOTOS, CALC, NOTES, CALLS, CONTACTS, CAMERA }
+
+    static final int RED = 0xFFE0333F;
+    private static final int MAX_INPUT = 500;
+
+    static Page page = Page.HOME;
+    static long chatId = -1;
+    static UUID pendingFriend;                    // chat open with a friend that has no channel yet
+    private static String pendingSend;            // first message, sent once the channel exists
+    private static long pendingAt;
+    private static float listScroll, chatScroll;  // chatScroll counts up from the newest message
+    static final TextField input = new TextField(false, MAX_INPUT);   // the chat box
+    static TextField field;          // text being typed into, or null
+
+    static {
+        input.onEnter = PhoneUI::send;
+    }
+    static boolean focused;
+    private static final Map<String, String> drafts = new HashMap<>();
+    private static List<Msg> messages = List.of();
+    private static Msg selected, replyTo, editing;   // message chosen by holding / right-clicking it; reply or edit in progress
+    private static boolean confirmDelete;
+    private record BubbleHit(float x0, float y0, float x1, float y1, Msg m) {
+    }
+    private static List<BubbleHit> bubbles = List.of();
+    private static long lastMarked = -1, openedAt, lastForcedRead;
+    private static final Map<String, List<String>> wrapCache = new HashMap<>();
+    private static final Object INPUT_OWNER = new Object();
+
+    /** Clickable areas of the last frame. */
+    private static List<Canvas.Hit> hits = List.of();
+    private static Canvas.Gesture active;   // the press being held
+    private static boolean settingsChanged;
+
+    /** Mouse position on the screen in phone pixels (NaN when off the phone); raw values may lie outside the screen. */
+    static float mx = Float.NaN, my = Float.NaN, rawX = Float.NaN, rawY = Float.NaN;
+
+    private PhoneUI() {
+    }
+
+    /** Called before each frame: picks the screen size for the text size setting. */
+    static void updateSize() {
+        if (active == null) {
+            appliedText = Math.max(50, Math.min(100, PhoneConfig.textScale));
+            appliedSize = Math.max(50, Math.min(150, PhoneConfig.size));
+        }
+        int w = Math.round(BASE_W * 100F / appliedText);
+        if (w != W) wrapCache.clear();
+        W = w;
+        H = Math.round(w * 10 / 6F);
+    }
+
+    // ------------------------------------------------------------------ state
+
+    static void tick(boolean visible) {
+        if (openWhenReady >= 0) {
+            for (Chat c : EssentialBridge.chats) {
+                if (c.id() == openWhenReady) {
+                    openWhenReady = -1;
+                    openChat(c);
+                    break;
+                }
+            }
+        }
+        if (page != Page.CHAT) return;
+        if (chatId < 0 && pendingFriend != null) {
+            // waiting for Essential to make the DM channel
+            for (Chat c : EssentialBridge.chats) {
+                if (c.id() >= 0 && pendingFriend.equals(c.with())) {
+                    String text = pendingSend;
+                    UUID f = pendingFriend;
+                    openChat(c);
+                    drafts.remove(key(-1, f));
+                    if (text != null) EssentialBridge.send(c.id(), text);
+                    return;
+                }
+            }
+            if (pendingSend != null && Util.getMillis() - pendingAt > 10_000) {
+                // no channel came back: put the text back so nothing is lost
+                if (input.text.length() == 0) input.set(pendingSend);
+                pendingSend = null;
+            }
+            return;
+        }
+        if (chat() == null && EssentialBridge.status == EssentialBridge.Status.READY) {
+            open(Page.LIST);
+            return;
+        }
+        messages = EssentialBridge.messages(chatId);
+        if (visible && !messages.isEmpty()) {
+            long last = messages.get(messages.size() - 1).id();
+            if (last != lastMarked) {
+                lastMarked = last;
+                EssentialBridge.markRead(chatId, last);
+            } else {
+                Chat open = chat();
+                if (open != null && open.unread() > 0 && Util.getMillis() - lastForcedRead > 2000) {   // still counted as unread
+                    lastForcedRead = Util.getMillis();
+                    EssentialBridge.forceRead(chatId, last);
+                }
+            }
+        }
+    }
+
+    static Chat chat() {
+        for (Chat c : EssentialBridge.chats) {
+            if (chatId >= 0 ? c.id() == chatId : c.id() < 0 && Objects.equals(c.with(), pendingFriend)) return c;
+        }
+        return null;
+    }
+
+    private static String key(long id, UUID friend) {
+        return id >= 0 ? "c" + id : "f" + friend;
+    }
+
+    static void open(Page p) {
+        if (page == Page.CHAT) drafts.put(key(chatId, pendingFriend), input.get());
+        if (page == Page.NOTES && p != Page.NOTES) NotesApp.close();
+        setFocus(false);
+        boolean fromChatToPhotos = page == Page.CHAT && p == Page.PHOTOS;
+        boolean backToChat = page == Page.PHOTOS && p == Page.CHAT && (chatId >= 0 || pendingFriend != null);
+        if (p == Page.LIST && page == Page.HOME) chatSearch.set("");   // fresh search each time the app opens
+        page = p;
+        listScroll = 0;
+        if (backToChat) {
+            input.set(drafts.getOrDefault(key(chatId, pendingFriend), ""));
+            return;
+        }
+        if (p != Page.CHAT && !fromChatToPhotos) {
+            chatId = -1;
+            pendingFriend = null;
+            pendingSend = null;
+            messages = List.of();
+        }
+        if (p == Page.SETTINGS) SettingsApp.reset();
+        if (p != Page.HOME) HomeScreen.reset();
+        if (p != Page.SETTINGS) Phone.rebinding = null;
+        if (p == Page.PHOTOS) PhotosApp.open(-1);
+        if (p == Page.NOTES) NotesApp.reset();
+        if (p == Page.CALLS) CallsApp.reset();
+        if (p == Page.CONTACTS) ContactsApp.reset();
+    }
+
+    static void openChat(Chat c) {
+        open(Page.CHAT);
+        chatId = c.id();
+        pendingFriend = c.id() < 0 ? c.with() : null;
+        pendingSend = null;
+        chatScroll = 0;
+        lastMarked = -1;
+        openedAt = Util.getMillis();
+        input.set(drafts.getOrDefault(key(chatId, pendingFriend), ""));
+        selected = replyTo = editing = null;
+        messages = chatId >= 0 ? EssentialBridge.messages(chatId) : List.of();
+        if (chatId >= 0 && messages.size() < 20) EssentialBridge.requestRecent(chatId);
+        focus(input);   // ready to type straight away
+    }
+
+    static void focus(TextField f) {
+        field = f;
+        setFocus(true);
+    }
+
+    static void unfocus() {
+        setFocus(false);
+    }
+
+    /** The press that's happening is on a text box: don't let it end typing. */
+    static void keepFocus() {
+        keepFocus = true;
+    }
+
+    static void setFocus(boolean f) {
+        if (f && field == null) field = input;
+        if (!f) field = null;
+        if (f == focused) return;
+        focused = f;
+        Minecraft mc = Minecraft.getInstance();
+        if (f) {
+            KeyMapping.releaseAll();   // stop walking etc. while typing
+            mc.textInputManager().startTextInput(INPUT_OWNER);
+        } else if (mc.gui.screen() == null) {
+            mc.textInputManager().stopTextInput(INPUT_OWNER);
+            KeyMapping.setAll();   // keys still held down (W...) work again straight away
+        }
+        // with a screen open (the chat box) text input stays on, so the chat box keeps receiving typing
+    }
+
+    /** Grabbing the mouse (look key) goes through setScreen(null), which turns text input off; turn it back on. */
+    static void restartTextInput() {
+        if (focused) Minecraft.getInstance().textInputManager().startTextInput(INPUT_OWNER);
+    }
+
+    static void settingsChanged() {
+        settingsChanged = true;
+    }
+
+    // ------------------------------------------------------------------ drawing
+
+    static void draw(Canvas c) {
+        Theme.update();
+        if (active != null && !Float.isNaN(rawX)) active.move(new float[]{rawX, rawY});
+        if (VoiceBridge.incoming != null) CallsApp.draw(c);   // a call rings over any app, and over the lock screen
+        else if (LockScreen.locked) LockScreen.draw(c);
+        else switch (page) {
+            case HOME -> HomeScreen.draw(c);
+            case LIST -> drawList(c);
+            case CHAT -> drawChat(c);
+            case SETTINGS -> SettingsApp.draw(c);
+            case PHOTOS -> PhotosApp.draw(c);
+            case CALC -> CalcApp.draw(c);
+            case NOTES -> NotesApp.draw(c);
+            case CALLS -> CallsApp.draw(c);
+            case CONTACTS -> ContactsApp.draw(c);
+            case CAMERA -> CameraApp.draw(c);
+        }
+        drawToast(c);
+        if (!LockScreen.locked) c.hit(0, 0, W, STATUS_H, p -> LockScreen.lock());   // the status bar locks the phone
+        if (onHomeButton(rawX, rawY)) {   // light up the two home-button pixels under the screen
+            float x0 = W / 3F, xm = W / 2F, x1 = 2 * W / 3F, y0 = 1.1F * H, y1 = 1.2F * H;
+            c.fillAnywhere(x0, y0, xm, y1, 0xFF6E6E6E, 1);
+            c.fillAnywhere(xm, y0, x1, y1, 0xFF9C9C9C, 1);
+        }
+        hits = List.copyOf(c.hits);
+    }
+
+    /** A search box from y to y+13 across the screen, with a line under it at y+15. */
+    static void searchBar(Canvas c, TextField f, float y) {
+        float x0 = 4, y0 = y, x1 = W - 4, y1 = y + 13;
+        boolean typing = field == f;
+        c.round(x0, y0, x1, y1, 2, Theme.field, 1);
+        c.outline(x0, y0, x1, y1, typing ? Theme.accent : hover(x0, y0, x1, y1) ? Theme.mut : Theme.line, 2);
+        f.drawLine(c, x0 + 5, y0 + 3, (int) (x1 - x0 - 10), typing, "Search", Theme.txt, Theme.fnt, Canvas.lerp(Theme.field, Theme.accent, 0.55F));
+        c.tap(x0, y0, x1, y1, p -> {
+            keepFocus = true;
+            focus(f);
+            f.clickLine(p[0] - x0 - 5);
+        });
+        c.fill(0, y + 15, W, y + 16, Theme.line, 1);
+    }
+
+    static final TextField chatSearch = new TextField(false, 16);
+    static long openWhenReady = -1;   // a chat being made (new group): open it once Essential lists it
+
+    /** Height of the status bar (time, signal, battery) at the top of every screen. */
+    static final int STATUS_H = 12;
+
+    static boolean hover(float x0, float y0, float x1, float y1) {
+        return mx >= x0 && mx < x1 && my >= y0 && my < y1;
+    }
+
+    static String clock() {
+        return LocalTime.now().format(DateTimeFormatter.ofPattern(PhoneConfig.clock24 ? "HH:mm" : "h:mm", Locale.ENGLISH));
+    }
+
+    /** Time on the left, signal bars and a battery on the right, like a real status bar. */
+    static void statusBar(Canvas c, int color) {
+        c.text(clock(), 5, 3, color);
+        c.tinted(Tex.BATTERY, W - 21, 3, 16, 8, color, 3);   // signal and battery
+    }
+
+    private static String toast;
+    private static long toastAt;
+
+    /** A short message floating at the bottom of the screen for two seconds. */
+    static void toast(String text) {
+        toast = text;
+        toastAt = Util.getMillis();
+    }
+
+    private static void drawToast(Canvas c) {
+        if (toast == null || Util.getMillis() - toastAt > 2000) return;
+        String t = fit(c, toast, W - 16);
+        float w = c.width(t) + 10, x0 = (W - w) / 2, y0 = H - 30;
+        c.round(x0, y0, x0 + w, y0 + 13, 2, 0xFF2C2C30, 7);
+        c.text(t, x0 + 5, y0 + 3, 0xFFFFFFFF);
+    }
+
+    /** The home button is the two dark pixels under the screen on the phone texture (texels x 7-8, row 13). */
+    static boolean onHomeButton(float x, float y) {
+        return x >= W / 3F && x < 2 * W / 3F && y >= 1.1F * H && y < 1.2F * H;
+    }
+
+    static void home() {
+        clickSound();
+        if (LockScreen.locked) {
+            LockScreen.unlock();
+            return;
+        }
+        setFocus(false);
+        if (page == Page.HOME) HomeScreen.back();   // home button leaves edit mode
+        open(Page.HOME);
+    }
+
+    static FormattedCharSequence bold(String s) {
+        return Component.literal(s).withStyle(ChatFormatting.BOLD).getVisualOrderText();
+    }
+
+    static String fit(Canvas c, String s, float room) {
+        if (c.width(s) <= room) return s;
+        String dots = "..";
+        int end = s.length();
+        while (end > 0 && c.width(s.substring(0, end) + dots) > room) end--;
+        return s.substring(0, end) + dots;
+    }
+
+    static List<String> wrap(String text, int width) {
+        String k = width + "|" + text;
+        List<String> cached = wrapCache.get(k);
+        if (cached != null) return cached;
+        List<String> lines = new ArrayList<>();
+        for (FormattedText ft : Minecraft.getInstance().font.getSplitter().splitLines(text, width, Style.EMPTY)) lines.add(ft.getString());
+        if (lines.isEmpty()) lines.add("");
+        if (wrapCache.size() > 2000) wrapCache.clear();
+        wrapCache.put(k, lines);
+        return lines;
+    }
+
+    /**
+     * App icon size in phone pixels. Icons are 16 icon-pixels and keep the same size on the phone whatever the
+     * text size (smaller text means more phone pixels, so the icon takes more of them).
+     */
+    static float icon() {
+        return 16F * W / BASE_W;   // same real size at every text size (its own pixel grid, drawn without snapping)
+    }
+
+    /** Minecraft's button click, for opening apps and the home button. */
+    static void clickSound() {
+        Minecraft.getInstance().getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(
+                net.minecraft.sounds.SoundEvents.UI_BUTTON_CLICK, 1.0F));
+    }
+
+    // ---- chat list
+
+    private static void drawList(Canvas c) {
+        int top = 46, bottom = H - 2, row = 22;
+        listScroll = Math.round(listScroll);
+        c.fill(0, 0, W, H, Theme.bg, 0);
+        statusBar(c, Theme.txt);
+        c.text(bold("Messages"), 5, 16, Theme.txt, 1);
+        List<Chat> chats = EssentialBridge.chats;
+        if (!chats.isEmpty() || !chatSearch.get().isEmpty()) {
+            searchBar(c, chatSearch, 29);
+            String q = chatSearch.get().trim().toLowerCase(Locale.ROOT);
+            if (!q.isEmpty()) {
+                List<Chat> found = new ArrayList<>();
+                for (Chat ch : chats) if (ch.title().toLowerCase(Locale.ROOT).contains(q)) found.add(ch);
+                chats = found;
+                if (found.isEmpty()) c.text("No results", Math.round((W - c.width("No results")) / 2F), 70, Theme.mut);
+            }
+        } else {
+            top = 30;
+        }
+        listScroll = Math.max(0, Math.min(listScroll, Math.max(0, chats.size() * row - (bottom - top))));
+        if (chats.isEmpty() && chatSearch.get().isEmpty()) {
+            String msg = EssentialBridge.status == EssentialBridge.Status.MISSING ? "Essential chat isn't available" : "No chats yet";
+            List<String> lines = wrap(msg, W - 12);
+            for (int i = 0; i < lines.size(); i++) c.text(lines.get(i), (W - c.width(lines.get(i))) / 2F, 70 + i * 10, Theme.mut);
+        }
+        c.clip(top, bottom);
+        float y = top - listScroll;
+        for (Chat ch : chats) {
+            if (y + row > top && y < bottom) {
+                if (my >= top && my < bottom && hover(0, y, W, y + row)) c.round(2, y, W - 2, y + row - 1, 1, Theme.hover, 1);
+                c.face(People.skin(ch.face()), 4, y + 3, 16, 2);
+                if (!ch.group()) {   // online / offline badge on the face's corner
+                    Boolean on = EssentialBridge.online(ch.with());
+                    if (on != null) c.image(on ? Tex.ONLINE : Tex.OFFLINE, 15, y, 8, 8, 4);   // top right of the head
+                }
+                float room = W - 27 - (ch.unread() > 0 ? 10 : 0);
+                c.text(fit(c, ch.title(), room), 24, y + 2, Theme.txt);
+                boolean empty = ch.preview().isEmpty();
+                String preview = empty ? (ch.id() < 0 ? "Say hi" : "No messages yet") : ch.preview();
+                c.text(fit(c, preview, room), 24, y + 12, ch.unread() > 0 ? Theme.txt : empty ? Theme.fnt : Theme.mut);
+                if (ch.unread() > 0) c.image(Tex.NOTIFICATION, W - 11, y + 7, 8, 8, 4);
+                c.fill(24, y + row - 1, W - 3, y + row, Theme.line, 1);
+                c.hit(0, y, W, y + row, p -> openChat(ch));
+            }
+            y += row;
+        }
+        c.noClip();
+        scrollbar(c, top, bottom, listScroll, Math.max(0, chats.size() * row - (bottom - top)), v -> listScroll = v);
+    }
+
+    // ---- one chat
+
+    static void backButton(Canvas c, String label, Runnable action) {
+        float w = 10 + (label == null ? 0 : c.width(label) + 2);
+        boolean hot = hover(0, 12, w + 4, 30);
+        int color = hot ? Theme.dark(Theme.accent) : Theme.accent;
+        c.tinted(Tex.ARROW_LEFT, 2, 17, 8, 8, color, 3);   // bottom lined up with the text's
+        if (label != null) c.text(label, 11, 18, color);
+        c.hit(0, 12, Math.max(22, w + 4), 31, p -> action.run());
+    }
+
+    private static void drawChat(Canvas c) {
+        if (selected != null && !messages.contains(selected)) selected = null;   // deleted meanwhile
+        boolean bar = selected == null && (replyTo != null || editing != null);
+        int msgTop = 33, msgBottom = selected != null ? H - 33 : bar ? H - 31 : H - 20, inY0 = H - 17, inY1 = H - 3;
+        List<BubbleHit> hits = new ArrayList<>();
+        c.fill(0, 0, W, H, Theme.bg, 0);
+        statusBar(c, Theme.txt);
+        Chat ch = chat();
+        backButton(c, null, () -> open(Page.LIST));
+        if (ch != null) {
+            c.face(People.skin(ch.face()), 12, 14, 16, 2);
+            float room = W - 32;
+            if (ch.group()) {
+                c.text(fit(c, ch.title(), room), 30, 14, Theme.txt);
+                c.text(ch.members().size() + " members", 30, 23, Theme.mut);
+            } else {
+                Boolean on = EssentialBridge.online(ch.with());
+                String state = on == null ? "" : on ? " online" : "";
+                String name = fit(c, ch.title(), room - c.width(state));
+                c.text(name, 30, 18, Theme.txt);
+                if (!state.isEmpty()) c.text(state, 30 + c.width(name), 18, 0xFF4FC22A);
+            }
+        }
+        c.fill(0, 31, W, 32, Theme.line, 1);
+        chatScroll = Math.round(chatScroll);
+
+        // messages, laid out from the bottom up
+        int textW = W - 26;
+        record Block(Msg m, List<String> lines, String label, float h, String under, String quote) {
+        }
+        List<Block> blocks = new ArrayList<>(messages.size());
+        float total = 0;
+        for (int i = 0; i < messages.size(); i++) {
+            Msg m = messages.get(i);
+            String label = null;
+            if (ch != null && ch.group() && !m.mine() && (i == 0 || !Objects.equals(messages.get(i - 1).sender(), m.sender()))) {
+                label = People.name(m.sender());
+            }
+            List<String> lines = m.media().isEmpty() ? wrap(m.text().isEmpty() ? " " : m.text(), textW) : List.of();
+            float body = m.media().isEmpty() ? lines.size() * 9 + 5 : picturesHeight(m);
+            boolean delivered = m.mine() && i == messages.size() - 1;   // "Delivered" under my newest message
+            String under = m.edited() && delivered ? "Edited · Delivered" : m.edited() ? "Edited" : delivered ? "Delivered" : null;
+            String quote = m.replyTo() >= 0 ? quoteOf(m.replyTo()) : null;
+            float h = body + (label != null ? 10 : 0) + (quote != null ? 10 : 0) + 3 + (under != null ? 11 : 0);
+            blocks.add(new Block(m, lines, label, h, under, quote));
+            total += h;
+        }
+        float view = msgBottom - msgTop;
+        float max = Math.max(0, total - view + 3);
+        chatScroll = Math.max(0, Math.min(chatScroll, max));
+        if (chatId >= 0 && !messages.isEmpty() && chatScroll >= max - 4 && Util.getMillis() - openedAt > 500) {
+            History.wantOlder(chatId, messages.get(0).id());
+        }
+        if (messages.isEmpty()) {
+            String s = EssentialBridge.status == EssentialBridge.Status.MISSING ? "Essential chat isn't available"
+                    : pendingSend != null ? "Starting chat..." : chatId < 0 ? "Say hi!" : "No messages yet";
+            List<String> lines = wrap(s, W - 12);
+            for (int i = 0; i < lines.size(); i++) c.text(lines.get(i), (W - c.width(lines.get(i))) / 2F, H / 2F + i * 10, Theme.mut);
+        }
+        c.clip(msgTop, msgBottom);
+        float bottom = msgBottom - 3 + chatScroll;
+        for (int i = blocks.size() - 1; i >= 0; i--) {
+            Block b = blocks.get(i);
+            float top = bottom - b.h + 3;
+            if (bottom < msgTop) break;
+            if (top < msgBottom) {
+                float y = top;
+                if (b.label != null) {
+                    c.text(fit(c, b.label, W - 10), 5, y, Theme.mut);
+                    y += 10;
+                }
+                if (b.under != null) {   // "Edited" / "Delivered", 1px under the bubble or picture frame
+                    c.text(b.under, b.m.mine() ? W - 4 - c.width(b.under) : 4, bottom - 9, Theme.mut);
+                }
+                if (b.quote != null) {   // the message this one replies to
+                    String q = fit(c, b.quote, W - 16);
+                    float qx = b.m.mine() ? W - 6 - c.width(q) : 8;
+                    c.fill(qx - 3, y, qx - 2, y + 8, Theme.accent, 2);
+                    c.text(q, qx, y, Theme.mut);
+                    y += 10;
+                }
+                if (!b.m.media().isEmpty()) {
+                    float ph = picturesHeight(b.m), pw = pictureWidth();
+                    float px0 = b.m.mine() ? W - 4 - pw : 4;
+                    if (b.m.equals(selected)) c.outline(px0 - 2, y - 2, px0 + pw + 2, y + ph + 2, Theme.accent, 3);
+                    hits.add(new BubbleHit(px0, y, px0 + pw, y + ph, b.m));
+                    drawPictures(c, b.m, y);
+                    holdToSelect(c, px0, y, px0 + pw, y + ph, b.m);
+                    bottom = top - 3;
+                    continue;
+                }
+                int bw = 0;
+                for (String l : b.lines) bw = Math.max(bw, c.width(l));
+                bw += 8;
+                float bh = b.lines.size() * 9 + 5;
+                float x0 = b.m.mine() ? W - 4 - bw : 4;
+                int bubble = b.m.mine() ? Theme.bubble : Theme.card;
+                // the bubble texture stretched to fit: corners kept, edges and middle stretched
+                c.tinted(Tex.BUBBLE, x0, y, bw, bh, bubble, 1);   // the bubble texture stretched to fit
+                if (b.m.equals(selected)) c.outline(x0 - 1, y - 1, x0 + bw + 1, y + bh + 1, Theme.accent, 2);
+                int ink = b.m.mine() ? Theme.onAccent : Theme.txt;
+                for (int l = 0; l < b.lines.size(); l++) c.text(b.lines.get(l), x0 + 4, y + 3 + l * 9, ink);
+                hits.add(new BubbleHit(x0, y, x0 + bw, y + bh, b.m));
+                holdToSelect(c, x0, y, x0 + bw, y + bh, b.m);
+            }
+            bottom = top - 3;
+        }
+        c.noClip();
+        bubbles = hits;
+        final float maxScroll = max;
+        scrollbar(c, msgTop, msgBottom, maxScroll - chatScroll, maxScroll, v -> chatScroll = maxScroll - v);
+        if (selected != null) {   // tap anywhere in the messages to put the actions away
+            c.hit(0, msgTop, W - 5, msgBottom, p -> {
+                if (bubbleAt(p[0], p[1]) == null) selected = null;
+            });
+            actions(c);
+            return;
+        }
+        if (bar) {   // replying to / editing a message
+            float by = H - 30;
+            c.fill(0, by - 1, W, by, Theme.line, 1);
+            String what = editing != null ? "Editing message" : "Reply to " + (replyTo.mine() ? "yourself" : People.name(replyTo.sender())) + ": " + replyTo.text();
+            c.fill(4, by + 2, 5, by + 10, Theme.accent, 2);
+            c.text(fit(c, what, W - 20), 8, by + 2, Theme.mut);
+            boolean xh = hover(W - 12, by, W, by + 11);
+            c.text("x", W - 9, by + 1, xh ? Theme.txt : Theme.mut);
+            c.hit(W - 13, by - 1, W, by + 11, p -> {
+                if (editing != null) input.set("");
+                replyTo = editing = null;
+            });
+        }
+
+        // input row: photo button, text box, send button
+        float bx0 = chatId >= 0 ? 17 : 3, bx1 = W - 17;
+        if (chatId >= 0) {
+            boolean ph = hover(2, inY0, 15, inY1);
+            c.tinted(Tex.PHOTO, 4, inY0 + 3, 8, 8, ph ? Theme.dark(Theme.accent) : Theme.accent, 3);
+            c.hit(1, inY0 - 1, 16, inY1 + 1, p -> {
+                long id = chatId;
+                open(Page.PHOTOS);
+                PhotosApp.open(id);
+            });
+        }
+        boolean inHot = hover(bx0, inY0, bx1, inY1);
+        c.round(bx0, inY0, bx1, inY1, 2, Theme.field, 1);
+        c.outline(bx0, inY0, bx1, inY1, field == input ? Theme.accent : inHot ? Theme.mut : Theme.line, 2);
+        float tx = bx0 + 5;
+        int avail = (int) (bx1 - bx0 - 10);
+        boolean typing = field == input;
+        input.drawLine(c, tx, inY0 + 3, avail, typing, "Message", Theme.txt, Theme.fnt, Canvas.lerp(Theme.field, Theme.accent, 0.55F));
+        final float boxX = tx;
+        c.tap(bx0, inY0, bx1, inY1, p -> {
+            keepFocus = true;
+            focus(input);
+            input.clickLine(p[0] - boxX);
+        });
+        // send: a round button with an up arrow, dimmed while there's nothing to send
+        boolean canSend = !input.get().isBlank();
+        boolean sh = canSend && hover(W - 15, inY0, W - 2, inY1);
+        // send: your 8x8 button, the circle in the accent colour (grey while there's nothing to send)
+        c.tinted(Tex.SEND_CIRCLE, W - 12, inY0 + 3, 8, 8, canSend ? (sh ? Theme.dark(Theme.accent) : Theme.accent) : 0xFF7A7A7A, 2);
+        c.image(Tex.SEND, W - 12, inY0 + 3, 8, 8, 3);
+        c.gesture(W - 16, inY0 - 1, W, inY1 + 1, new Canvas.Gesture() {
+            @Override
+            public void press(float[] p) {
+                keepFocus = field == input;
+            }
+
+            @Override
+            public void release(float[] p) {
+                if (p != null && p[0] >= W - 16 && p[1] >= inY0 - 1 && p[1] < inY1 + 1) send();
+            }
+        });
+    }
+
+    /** "Name: text" of the message a reply points at (or a stand-in if it isn't loaded). */
+    private static String quoteOf(long id) {
+        for (Msg m : messages) {
+            if (m.id() == id) {
+                String who = m.mine() ? "You" : People.name(m.sender());
+                String t = m.media().isEmpty() ? m.text() : "Picture";
+                return who + ": " + t.replace('\n', ' ');
+            }
+        }
+        return "Earlier message";
+    }
+
+    private static Msg bubbleAt(float x, float y) {
+        for (BubbleHit b : bubbles) if (x >= b.x0 && x < b.x1 && y >= b.y0 && y < b.y1) return b.m;
+        return null;
+    }
+
+    private static void select(Msg m) {
+        selected = m;
+        confirmDelete = false;
+        setFocus(false);
+        clickSound();
+    }
+
+    /** Hold a message (about half a second, without moving) to get its actions, like a real phone. */
+    private static void holdToSelect(Canvas c, float x0, float y0, float x1, float y1, Msg m) {
+        c.gesture(x0, y0, x1, y1, new Canvas.Gesture() {
+            long at;
+            float px, py;
+            boolean moved, fired;
+
+            @Override
+            public void press(float[] p) {
+                at = Util.getMillis();
+                px = p[0];
+                py = p[1];
+                moved = fired = false;
+            }
+
+            @Override
+            public void move(float[] p) {
+                if (Math.abs(p[0] - px) > 2 || Math.abs(p[1] - py) > 2) moved = true;
+                if (!fired && !moved && Util.getMillis() - at >= 450) {
+                    fired = true;
+                    select(m);
+                }
+            }
+
+            @Override
+            public void release(float[] p) {
+                if (!fired && !m.media().isEmpty() && p != null && !moved) {   // a quick tap on a picture opens it
+                    float yy = y0;
+                    for (String id : m.media()) {
+                        float h = pictureHeight(id);
+                        if (p[1] < yy + h + 2) {
+                            open(Page.PHOTOS);
+                            PhotosApp.viewRemote(id);
+                            return;
+                        }
+                        yy += h + 2;
+                    }
+                }
+            }
+        });
+    }
+
+    /** Reply / Copy / Edit / Delete for the chosen message, where the message box usually is. */
+    private static void actions(Canvas c) {
+        Msg m = selected;
+        float y0 = H - 32;
+        c.fill(0, y0, W, y0 + 1, Theme.line, 1);
+        List<String> labels = new ArrayList<>();
+        labels.add("Reply");
+        if (!m.text().isEmpty() && m.media().isEmpty()) labels.add("Copy");
+        if (m.mine() && m.plain()) labels.add("Edit");
+        if (m.mine()) labels.add(confirmDelete ? "Sure?" : "Delete");
+        for (int i = 0; i < labels.size(); i++) {
+            String l = labels.get(i);
+            float x = i % 2 == 0 ? 6 : W / 2F + 2, y = y0 + 4 + (i / 2) * 14;
+            boolean danger = l.equals("Delete") || l.equals("Sure?");
+            int color = danger ? 0xFFE0333F : Theme.accent;
+            float x1 = i % 2 == 0 ? W / 2F : W - 2;
+            boolean hot = hover(x - 3, y - 2, x1, y + 11);
+            c.text(l, x, y, hot ? Theme.dark(color) : color);
+            c.hit(x - 3, y - 2, x1, y + 11, p -> {
+                switch (l) {
+                    case "Reply" -> {
+                        replyTo = m;
+                        editing = null;
+                        selected = null;
+                        focus(input);
+                    }
+                    case "Copy" -> {
+                        Minecraft.getInstance().keyboardHandler.setClipboard(m.text());
+                        toast("Copied");
+                        selected = null;
+                    }
+                    case "Edit" -> {
+                        editing = m;
+                        replyTo = null;
+                        selected = null;
+                        input.set(m.text());
+                        focus(input);
+                    }
+                    case "Delete" -> confirmDelete = true;
+                    default -> {   // "Sure?"
+                        EssentialBridge.deleteMessage(chatId, m.id());
+                        selected = null;
+                        confirmDelete = false;
+                    }
+                }
+            });
+        }
+    }
+
+    /**
+     * A thin scroll bar on the right edge for a list that scrolls ({@code max} > 0); drag it to scroll.
+     * {@code scroll} counts from the top of the list.
+     */
+    static void scrollbar(Canvas c, float top, float bottom, float scroll, float max, java.util.function.Consumer<Float> set) {
+        if (max <= 0.5F || bottom - top < 12) return;
+        float track = bottom - top - 2;
+        float thumb = Math.max(8, track * track / (track + max));
+        float y = Math.round(top + 1 + (track - thumb) * Math.max(0, Math.min(1, scroll / max)));
+        // your 4x8 scroll bar exactly as drawn, ends kept and the middle stretched
+        float y1 = y + Math.round(thumb);
+        c.slice(Tex.SCROLL_BAR, 4, 8, 0, 0, 4, 8, 1, 1, 1, 1, W - 4, y, W, y1, 1, -1, 8);
+        float thumbH = thumb;
+        c.drag(W - 5, top, W, bottom, p -> {
+            float f = (p[1] - top - 1 - thumbH / 2) / Math.max(1, track - thumbH);
+            set.accept(Math.round(Math.max(0, Math.min(1, f)) * max) * 1F);
+        });
+    }
+
+    private static float pictureWidth() {
+        return Math.min(W - 30, 72);
+    }
+
+    private static float pictureHeight(String mediaId) {
+        float w = pictureWidth();
+        Images.Tex t = Images.remote(mediaId, Images.CHAT);
+        float h = t == null ? w * 0.6F : w * t.h() / (float) t.w();
+        return Math.max(12, Math.min(h, w * 1.4F));
+    }
+
+    private static float picturesHeight(Msg m) {
+        float h = 0;
+        for (String id : m.media()) h += pictureHeight(id) + 2;
+        return h - 2;
+    }
+
+    /** Pictures in a chat: rounded-off thumbnails, tap one to see it full screen. */
+    private static void drawPictures(Canvas c, Msg m, float y) {
+        float w = pictureWidth();
+        float x0 = m.mine() ? W - 4 - w : 4;
+        for (String id : m.media()) {
+            float h = pictureHeight(id);
+            Images.Tex t = Images.remote(id, Images.CHAT);
+            c.tinted(Tex.BUBBLE, x0 - 1, y - 1, w + 2, h + 2, m.mine() ? Theme.bubble : Theme.card, 1);
+            if (t != null) {
+                c.image(t.id(), x0, y, x0 + w, y + h, 0, 0, 1, 1, 2);
+            } else {
+                String s = Images.failed("m" + Images.CHAT + ":" + id) ? "Picture" : "Loading...";
+                c.text(fit(c, s, w - 4), x0 + (w - c.width(fit(c, s, w - 4))) / 2, y + h / 2 - 4, m.mine() ? Theme.onAccent : Theme.mut);
+            }
+            y += h + 2;
+        }
+    }
+
+    // ------------------------------------------------------------------ input
+
+    private static boolean keepFocus;
+
+    /** Left button pressed with the cursor on the screen at phone pixels (x, y). */
+    static void press(float x, float y, int button) {
+        if (button == InputConstants.MOUSE_BUTTON_RIGHT && page == Page.CHAT && !LockScreen.locked) {   // right-click a message: its actions
+            Msg m = bubbleAt(x, y);
+            if (m != null) select(m);
+            return;
+        }
+        if (button != InputConstants.MOUSE_BUTTON_LEFT) return;
+        keepFocus = false;
+        for (int i = hits.size() - 1; i >= 0; i--) {   // last drawn is on top
+            Canvas.Hit h = hits.get(i);
+            if (!h.contains(x, y)) continue;
+            active = h.gesture();
+            active.press(new float[]{x, y});
+            break;
+        }
+        if (!keepFocus) setFocus(false);   // clicking anything but the text box ends typing
+    }
+
+    /** Mouse button let go; {@code p} is where on the phone (null if off it). */
+    static void release(float[] p) {
+        Canvas.Gesture g = active;
+        active = null;
+        if (g != null) {
+            g.release(p);
+            saveIfChanged();
+        }
+    }
+
+    static boolean pressing() {
+        return active != null;
+    }
+
+    static void saveIfChanged() {
+        if (settingsChanged && active == null) {
+            settingsChanged = false;
+            PhoneConfig.save();
+        }
+    }
+
+    static void clickOutside() {
+        setFocus(false);
+    }
+
+    static void scroll(double amount) {
+        switch (page) {
+            case LIST -> listScroll -= (float) amount * 11;
+            case CHAT -> chatScroll += (float) amount * 11;
+            case SETTINGS -> SettingsApp.scroll(amount);
+            case PHOTOS -> PhotosApp.scroll(amount);
+            case NOTES -> NotesApp.scroll(amount);
+            case CALLS -> CallsApp.scroll(amount);
+            case CONTACTS -> ContactsApp.scroll(amount);
+            default -> {
+            }
+        }
+    }
+
+    /** A key while a text box is focused. */
+    static void key(KeyEvent e) {
+        if (field != null) field.key(e);
+    }
+
+    static void typed(int codepoint) {
+        if (field != null) field.typed(codepoint);
+    }
+
+    static void send() {
+        String text = input.get().trim();
+        if (text.isEmpty()) return;
+        if (editing != null) {
+            if (chatId >= 0 && !text.equals(editing.text())) EssentialBridge.editMessage(chatId, editing.id(), text);
+            editing = null;
+            input.set("");
+            return;
+        }
+        if (replyTo != null && chatId >= 0) {
+            if (EssentialBridge.sendReply(chatId, text, replyTo.id())) {
+                replyTo = null;
+                input.set("");
+                chatScroll = 0;
+                drafts.remove(key(chatId, null));
+            }
+            return;
+        }
+        if (chatId < 0) {
+            if (pendingFriend == null || pendingSend != null) return;
+            // first message to this friend: Essential makes the channel, then it's sent (see tick)
+            pendingSend = text;
+            pendingAt = Util.getMillis();
+            EssentialBridge.createDm(pendingFriend);
+            input.set("");
+            return;
+        }
+        if (EssentialBridge.send(chatId, text)) {
+            input.set("");
+            chatScroll = 0;
+            drafts.remove(key(chatId, null));
+        }
+    }
+
+    /** Leaving the world: drop anything tied to it. */
+    static void reset() {
+        setFocus(false);
+        active = null;
+        saveIfChanged();
+        NotesApp.close();
+        VoiceBridge.reset();
+        LockScreen.locked = false;
+        page = Page.HOME;
+        HomeScreen.reset();
+        chatId = -1;
+        pendingFriend = null;
+        pendingSend = null;
+        messages = List.of();
+        hits = List.of();
+        mx = my = rawX = rawY = Float.NaN;
+    }
+}
