@@ -1,0 +1,49 @@
+package dev.p01t3rphone.mixin;
+
+import dev.p01t3rphone.HeldRender;
+import dev.p01t3rphone.PhoneHolder;
+import dev.p01t3rphone.PhoneLayer;
+import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.client.renderer.entity.RenderLayerParent;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.model.HumanoidModel;
+import net.minecraft.client.renderer.entity.player.AvatarRenderer;
+import net.minecraft.client.renderer.entity.state.AvatarRenderState;
+import net.minecraft.world.entity.Avatar;
+import net.minecraft.world.item.ItemStack;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+/** In third person (F5) your own player model holds the phone with both hands (see PhoneLayer, PlayerModelMixin). */
+@Mixin(AvatarRenderer.class)
+public abstract class AvatarRendererMixin {
+    @Inject(method = "<init>", at = @At("TAIL"))
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private void p01t3rphone$layer(EntityRendererProvider.Context context, boolean slim, CallbackInfo ci) {
+        ((LivingEntityRendererInvoker) (Object) this).p01t3rphone$addLayer(new PhoneLayer((RenderLayerParent) (Object) this));
+    }
+
+    @Inject(method = "extractRenderState(Lnet/minecraft/world/entity/Avatar;Lnet/minecraft/client/renderer/entity/state/AvatarRenderState;F)V", at = @At("TAIL"))
+    private void p01t3rphone$holdPhone(Avatar entity, AvatarRenderState state, float partialTicks, CallbackInfo ci) {
+        Minecraft mc = Minecraft.getInstance();
+        boolean holding;
+        if (entity == mc.player) {
+            holding = HeldRender.visible() && !dev.p01t3rphone.EssentialBridge.emoting();   // an Essential emote owns the arms
+        } else {
+            // another player with the mod: their spare skin-layer bit says they're holding their phone
+            byte parts = entity.getEntityData().get(AvatarAccessor.p01t3rphone$customisation());
+            holding = (parts & dev.p01t3rphone.Phone.HOLD_BIT) != 0 && !entity.isInvisible() && !entity.isSpectator();
+        }
+        ((PhoneHolder) state).p01t3rphone$setHolding(holding);
+        if (!holding) return;
+        // both hands are on the phone (drawn by PhoneLayer): nothing else in them, no item poses
+        state.rightHandItemState.clear();
+        state.leftHandItemState.clear();
+        state.rightHandItemStack = ItemStack.EMPTY;
+        state.leftHandItemStack = ItemStack.EMPTY;
+        state.rightArmPose = HumanoidModel.ArmPose.EMPTY;
+        state.leftArmPose = HumanoidModel.ArmPose.EMPTY;
+    }
+}
