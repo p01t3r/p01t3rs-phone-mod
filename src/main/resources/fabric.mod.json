@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "p01t3rphone",
+  "version": "1.24.2",
+  "name": "p01t3r's Phone",
+  "description": "A phone above the XP bar for your Essential chats.",
+  "license": "MIT",
+  "icon": "assets/p01t3rphone/icon.png",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["dev.p01t3rphone.Phone"],
+    "modmenu": ["dev.p01t3rphone.compat.PhoneModMenu"]
+  },
+  "mixins": ["p01t3rphone.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.17.0",
+    "minecraft": "~26.3",
+    "java": ">=21",
+    "fabric-api": "*",
+    "cloth-config": "*"
+  },
+  "suggests": {
+    "modmenu": "*",
+    "essential": "*"
+  }
+}

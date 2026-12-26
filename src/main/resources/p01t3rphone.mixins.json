@@ -1,0 +1,13 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.p01t3rphone.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": ["FirstPersonRendererMixin", "FirstPersonRendererInvoker", "GameRendererMixin", "MouseHandlerMixin", "MouseHandlerAccessor", "KeyboardHandlerMixin", "HudMixin", "LevelRendererMixin", "AvatarRendererMixin", "MinecraftMixin", "AvatarRenderStateMixin", "LivingEntityRendererInvoker", "PlayerModelMixin",
+    "OptionsMixin",
+    "AvatarAccessor",
+    "ChatListenerMixin",
+    "ChatComponentMixin",
+    "HudAccessor"],
+  "injectors": {"defaultRequire": 1}
+}
