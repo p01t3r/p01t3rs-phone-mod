@@ -30,13 +30,16 @@ public abstract class AvatarRendererMixin {
         Minecraft mc = Minecraft.getInstance();
         boolean holding;
         if (entity == mc.player) {
-            holding = HeldRender.visible() && !dev.p01t3rphone.EssentialBridge.emoting();   // an Essential emote owns the arms
+            holding = (HeldRender.visible() || HeldRender.selfie()) && !dev.p01t3rphone.EssentialBridge.emoting();   // an Essential emote owns the arms
         } else {
             // another player with the mod: their spare skin-layer bit says they're holding their phone
             byte parts = entity.getEntityData().get(AvatarAccessor.p01t3rphone$customisation());
             holding = (parts & dev.p01t3rphone.Phone.HOLD_BIT) != 0 && !entity.isInvisible() && !entity.isSpectator();
         }
         ((PhoneHolder) state).p01t3rphone$setHolding(holding);
+        ((PhoneHolder) state).p01t3rphone$setSelfie(holding && entity == mc.player && HeldRender.selfie());
+        boolean own = entity == mc.player;   // others' hand and orientation aren't known: both hands, upright
+        ((PhoneHolder) state).p01t3rphone$setHand(own ? dev.p01t3rphone.PhoneConfig.hand : 1, own && dev.p01t3rphone.PhoneConfig.landscape);
         if (!holding) return;
         // both hands are on the phone (drawn by PhoneLayer): nothing else in them, no item poses
         state.rightHandItemState.clear();
@@ -45,5 +48,8 @@ public abstract class AvatarRendererMixin {
         state.leftHandItemStack = ItemStack.EMPTY;
         state.rightArmPose = HumanoidModel.ArmPose.EMPTY;
         state.leftArmPose = HumanoidModel.ArmPose.EMPTY;
+        // body turns with the head (vanilla lets it lag behind), so the arms and phone stay in front of the face
+        state.bodyRot += state.yRot;
+        state.yRot = 0;
     }
 }

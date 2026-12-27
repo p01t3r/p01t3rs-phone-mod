@@ -8,6 +8,7 @@ import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.client.renderer.state.level.FirstPersonHandsAndItemsRenderState;
 import net.minecraft.client.renderer.state.level.PlayerRenderState;
+import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.item.ItemStack;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -31,10 +32,18 @@ public abstract class FirstPersonRendererMixin {
         HeldRender.drawing = true;
         try {
                         // the map hold lowers the phone as you look up; the Camera keeps it raised in front of you as if looking down
-            float pitch = HeldRender.cameraRaised() ? 90.0F : avatar.xRot;
-            ((FirstPersonRendererInvoker) (Object) this).p01t3rphone$renderTwoHandedMap(poseStack, out, avatar.lightCoords, pitch, HeldRender.lowered(partialTicks), 0.0F, playerState, state);
+            HumanoidArm one = HeldRender.oneHand();
+            if (one != null) {   // one hand (picked with the hand key, or the selfie camera): screen toward you
+                HeldRender.selfieHold = true;
+                poseStack.translate(0.0F, 0.08F, 0.0F);   // a little higher than a one-handed map
+                ((FirstPersonRendererInvoker) (Object) this).p01t3rphone$renderOneHandedMap(poseStack, out, avatar.lightCoords, HeldRender.lowered(partialTicks), one, 0.0F, ItemStack.EMPTY, playerState, state);
+            } else {
+                float pitch = HeldRender.cameraRaised() ? 90.0F : avatar.xRot;
+                ((FirstPersonRendererInvoker) (Object) this).p01t3rphone$renderTwoHandedMap(poseStack, out, avatar.lightCoords, pitch, HeldRender.lowered(partialTicks), 0.0F, playerState, state);
+            }
         } finally {
             HeldRender.drawing = false;
+            HeldRender.selfieHold = false;
             poseStack.popPose();
         }
     }
