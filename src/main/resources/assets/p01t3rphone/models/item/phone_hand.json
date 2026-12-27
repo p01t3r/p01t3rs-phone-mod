@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "p01t3rphone:item/phone_hand"
+  }
+}
