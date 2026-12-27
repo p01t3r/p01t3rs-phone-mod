@@ -32,9 +32,28 @@ public final class PhoneClothScreen {
         String[] accents = java.util.Arrays.stream(Theme.ACCENTS).map(Theme.Accent::name).toArray(String[]::new);
         gen.addEntry(e.startSelector(t("Accent color"), accents, accents[Math.max(0, Math.min(accents.length - 1, PhoneConfig.accent))])
                 .setDefaultValue(accents[0]).setSaveConsumer(v -> PhoneConfig.accent = java.util.Arrays.asList(accents).indexOf(v)).build());
-        String[] walls = java.util.Arrays.stream(Theme.WALLPAPERS).map(Theme.Wallpaper::name).toArray(String[]::new);
-        gen.addEntry(e.startSelector(t("Wallpaper"), walls, walls[Math.max(0, Math.min(walls.length - 1, PhoneConfig.wallpaper))])
-                .setDefaultValue(walls[0]).setSaveConsumer(v -> PhoneConfig.wallpaper = java.util.Arrays.asList(walls).indexOf(v)).build());
+        java.util.List<String> wl = new java.util.ArrayList<>(java.util.Arrays.stream(Theme.WALLPAPERS).map(Theme.Wallpaper::name).toList());
+        java.util.List<String> photos = Theme.photos();   // your pictures, added from the phone
+        for (int k = 0; k < photos.size(); k++) wl.add("Photo " + (k + 1));
+        String[] walls = wl.toArray(String[]::new);
+        int now = photos.indexOf(PhoneConfig.wallpaperFile);
+        String wallNow = Theme.customWallpaper() && now >= 0 ? "Photo " + (now + 1)
+                : walls[Math.max(0, Math.min(Theme.WALLPAPERS.length - 1, PhoneConfig.wallpaper))];
+        gen.addEntry(e.startSelector(t("Wallpaper"), walls, wallNow).setDefaultValue(walls[0]).setSaveConsumer(v -> {
+            int idx = java.util.Arrays.asList(walls).indexOf(v);
+            if (idx >= Theme.WALLPAPERS.length) {
+                PhoneConfig.customWallpaper = true;
+                PhoneConfig.wallpaperFile = photos.get(idx - Theme.WALLPAPERS.length);
+            } else {
+                PhoneConfig.customWallpaper = false;
+                PhoneConfig.wallpaper = Math.max(0, idx);
+            }
+        }).build());
+        gen.addEntry(e.startBooleanToggle(t("Landscape"), PhoneConfig.landscape).setDefaultValue(false)
+                .setTooltip(t("Hold the phone sideways.")).setSaveConsumer(v -> PhoneConfig.landscape = v).build());
+        String[] hands = {"Left", "Both", "Right"};
+        gen.addEntry(e.startSelector(t("Hand"), hands, hands[Math.max(0, Math.min(2, PhoneConfig.hand))]).setDefaultValue("Both")
+                .setSaveConsumer(v -> PhoneConfig.hand = java.util.Arrays.asList(hands).indexOf(v)).build());
         gen.addEntry(e.startIntSlider(t("Brightness"), PhoneConfig.brightness, 30, 100).setDefaultValue(100)
                 .setTextGetter(v -> t(v + "%")).setSaveConsumer(v -> PhoneConfig.brightness = v).build());
         gen.addEntry(e.startIntSlider(t("Text size"), PhoneConfig.textScale, 50, 100).setDefaultValue(100)
