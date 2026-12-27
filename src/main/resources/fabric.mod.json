@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "id": "p01t3rphone",
-  "version": "1.24.2",
+  "version": "1.32.1",
   "name": "p01t3r's Phone",
-  "description": "A phone above the XP bar for your Essential chats.",
+  "description": "An Essential phone for your daily Minecraft needs",
   "license": "MIT",
   "icon": "assets/p01t3rphone/icon.png",
   "environment": "client",

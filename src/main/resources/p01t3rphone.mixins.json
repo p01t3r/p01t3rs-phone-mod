@@ -8,6 +8,9 @@
     "AvatarAccessor",
     "ChatListenerMixin",
     "ChatComponentMixin",
-    "HudAccessor"],
+    "HudAccessor",
+    "CameraMixin",
+    "PipAccessor",
+    "GuiRendererMixin"],
   "injectors": {"defaultRequire": 1}
 }
