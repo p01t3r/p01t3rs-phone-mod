@@ -21,10 +21,22 @@ public final class PhoneConfig {
     public static int accent = 0;
     /** Index into {@link Theme#WALLPAPERS}. */
     public static int wallpaper = 0;
+    /** A picture as the wallpaper instead (the preset still shows through its see-through parts). */
+    public static boolean customWallpaper = false;
+    /** The picture used as the wallpaper, a file path ("" for none yet). */
+    public static String wallpaperFile = "";
+    /** Your wallpaper pictures, file paths separated by '|'. */
+    public static String wallpaperPhotos = "";
     /** Screen brightness in percent. */
     public static int brightness = 100;
     /** Text size on the phone screen in percent (scales the whole screen layout). */
     public static int textScale = 100;
+    /** The phone held sideways. */
+    public static boolean landscape = false;
+    /** Which hand holds it: 0 left, 1 both (in the middle), 2 right. */
+    public static int hand = 1;
+    /** Snake's best score. */
+    public static int snakeBest = 0;
     /** Home screen app order, comma separated ids. */
     public static String appOrder = "chat,photos,settings";
 
@@ -51,7 +63,13 @@ public final class PhoneConfig {
             dark = Boolean.parseBoolean(p.getProperty("dark", "true"));
             accent = clamp(parse(p.getProperty("accent"), 0), 0, Theme.ACCENTS.length - 1);
             wallpaper = clamp(parse(p.getProperty("wallpaper"), 0), 0, Theme.WALLPAPERS.length - 1);
+            customWallpaper = Boolean.parseBoolean(p.getProperty("customWallpaper", "false"));
+            wallpaperFile = p.getProperty("wallpaperFile", "");
+            wallpaperPhotos = p.getProperty("wallpaperPhotos", wallpaperFile);   // 1.27 kept just one
             brightness = clamp(parse(p.getProperty("brightness"), 100), 30, 100);
+            landscape = Boolean.parseBoolean(p.getProperty("landscape", "false"));
+            hand = clamp(parse(p.getProperty("hand"), 1), 0, 2);
+            snakeBest = Math.max(0, parse(p.getProperty("snakeBest"), 0));
             int oldZoom = parse(p.getProperty("zoom"), 1);   // 1.1.0 had three zoom steps
             int fromOld = oldZoom == 2 ? 85 : 100;
             appOrder = p.getProperty("appOrder", appOrder);
@@ -73,7 +91,13 @@ public final class PhoneConfig {
         p.setProperty("dark", String.valueOf(dark));
         p.setProperty("accent", String.valueOf(accent));
         p.setProperty("wallpaper", String.valueOf(wallpaper));
+        p.setProperty("customWallpaper", String.valueOf(customWallpaper));
+        p.setProperty("wallpaperFile", wallpaperFile);
+        p.setProperty("wallpaperPhotos", wallpaperPhotos);
         p.setProperty("brightness", String.valueOf(brightness));
+        p.setProperty("landscape", String.valueOf(landscape));
+        p.setProperty("hand", String.valueOf(hand));
+        p.setProperty("snakeBest", String.valueOf(snakeBest));
         p.setProperty("textScale", String.valueOf(textScale));
         p.setProperty("appOrder", appOrder);
         try (Writer w = Files.newBufferedWriter(file())) {

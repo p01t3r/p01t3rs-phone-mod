@@ -37,7 +37,7 @@ final class PhoneUI {
     /** Settings as currently applied; a slider being dragged only takes effect on release, so the screen doesn't jump under the mouse. */
     static int appliedText = 100, appliedSize = 100;
 
-    enum Page { HOME, LIST, CHAT, SETTINGS, PHOTOS, CALC, NOTES, CALLS, CONTACTS, CAMERA }
+    enum Page { HOME, LIST, CHAT, SETTINGS, PHOTOS, CALC, NOTES, CALLS, CONTACTS, CAMERA, PAINT, GROUP, SNAKE }
 
     static final int RED = 0xFFE0333F;
     private static final int MAX_INPUT = 500;
@@ -67,7 +67,7 @@ final class PhoneUI {
     private static final Object INPUT_OWNER = new Object();
 
     /** Clickable areas of the last frame. */
-    private static List<Canvas.Hit> hits = List.of();
+    private static List<Canvas.Hit> hits = List.of(), rightHits = List.of();
     private static Canvas.Gesture active;   // the press being held
     private static boolean settingsChanged;
 
@@ -83,10 +83,12 @@ final class PhoneUI {
             appliedText = Math.max(50, Math.min(100, PhoneConfig.textScale));
             appliedSize = Math.max(50, Math.min(150, PhoneConfig.size));
         }
-        int w = Math.round(BASE_W * 100F / appliedText);
+        int shortSide = Math.round(BASE_W * 100F / appliedText);
+        int longSide = Math.round(shortSide * (float) HeldRender.SCREEN_TY / HeldRender.SCREEN_TX);   // the screen is 14 x 22 texels
+        int w = PhoneConfig.landscape ? longSide : shortSide;
         if (w != W) wrapCache.clear();
         W = w;
-        H = Math.round(w * 10 / 6F);
+        H = PhoneConfig.landscape ? shortSide : longSide;
     }
 
     // ------------------------------------------------------------------ state
@@ -155,6 +157,8 @@ final class PhoneUI {
     static void open(Page p) {
         if (page == Page.CHAT) drafts.put(key(chatId, pendingFriend), input.get());
         if (page == Page.NOTES && p != Page.NOTES) NotesApp.close();
+        if (page == Page.PAINT && p != Page.PAINT) PaintApp.close();
+        if (page == Page.SNAKE && p != Page.SNAKE) SnakeApp.quit();
         setFocus(false);
         boolean fromChatToPhotos = page == Page.CHAT && p == Page.PHOTOS;
         boolean backToChat = page == Page.PHOTOS && p == Page.CHAT && (chatId >= 0 || pendingFriend != null);
@@ -176,6 +180,8 @@ final class PhoneUI {
         if (p != Page.SETTINGS) Phone.rebinding = null;
         if (p == Page.PHOTOS) PhotosApp.open(-1);
         if (p == Page.NOTES) NotesApp.reset();
+        if (p == Page.PAINT) PaintApp.reset();
+        if (p == Page.SNAKE) SnakeApp.reset();
         if (p == Page.CALLS) CallsApp.reset();
         if (p == Page.CONTACTS) ContactsApp.reset();
     }
@@ -252,15 +258,18 @@ final class PhoneUI {
             case CALLS -> CallsApp.draw(c);
             case CONTACTS -> ContactsApp.draw(c);
             case CAMERA -> CameraApp.draw(c);
+            case PAINT -> PaintApp.draw(c);
+            case GROUP -> GroupChat.draw(c);
+            case SNAKE -> SnakeApp.draw(c);
         }
         drawToast(c);
         if (!LockScreen.locked) c.hit(0, 0, W, STATUS_H, p -> LockScreen.lock());   // the status bar locks the phone
-        if (onHomeButton(rawX, rawY)) {   // light up the two home-button pixels under the screen
-            float x0 = W / 3F, xm = W / 2F, x1 = 2 * W / 3F, y0 = 1.1F * H, y1 = 1.2F * H;
-            c.fillAnywhere(x0, y0, xm, y1, 0xFF6E6E6E, 1);
-            c.fillAnywhere(xm, y0, x1, y1, 0xFF9C9C9C, 1);
+        if (onHomeButton(rawX, rawY)) {   // light up the home button under the screen
+            float[] b = homeButton();
+            c.fillAnywhere(b[0], b[1], b[2], b[3], 0xFFB4B4B4, 1);
         }
         hits = List.copyOf(c.hits);
+        rightHits = List.copyOf(c.rightHits);
     }
 
     /** A search box from y to y+13 across the screen, with a line under it at y+15. */
@@ -315,9 +324,18 @@ final class PhoneUI {
         c.text(t, x0 + 5, y0 + 3, 0xFFFFFFFF);
     }
 
-    /** The home button is the two dark pixels under the screen on the phone texture (texels x 7-8, row 13). */
     static boolean onHomeButton(float x, float y) {
-        return x >= W / 3F && x < 2 * W / 3F && y >= 1.1F * H && y < 1.2F * H;
+        float[] b = homeButton();
+        return x >= b[0] && x < b[2] && y >= b[1] && y < b[3];
+    }
+
+    /**
+     * Where the home button is, in screen pixels (x0, y0, x1, y1): phone_hand.png texels x 14..17, y 27..28, under
+     * the screen (texels x 9..22, y 4..25). Sideways it's to the right of the screen.
+     */
+    static float[] homeButton() {
+        float a0 = (14 - 9) / 14F, a1 = (18 - 9) / 14F, b0 = (27 - 4) / 22F, b1 = (29 - 4) / 22F;
+        return PhoneConfig.landscape ? new float[]{b0 * W, a0 * H, b1 * W, a1 * H} : new float[]{a0 * W, b0 * H, a1 * W, b1 * H};
     }
 
     static void home() {
@@ -360,7 +378,7 @@ final class PhoneUI {
      * text size (smaller text means more phone pixels, so the icon takes more of them).
      */
     static float icon() {
-        return 16F * W / BASE_W;   // same real size at every text size (its own pixel grid, drawn without snapping)
+        return 16F * Math.min(W, H) / BASE_W;   // same real size at every text size (its own pixel grid, drawn without snapping)
     }
 
     /** Minecraft's button click, for opening apps and the home button. */
@@ -377,6 +395,14 @@ final class PhoneUI {
         c.fill(0, 0, W, H, Theme.bg, 0);
         statusBar(c, Theme.txt);
         c.text(bold("Messages"), 5, 16, Theme.txt, 1);
+        if (EssentialBridge.status == EssentialBridge.Status.READY) {   // new chat or group
+            boolean nh = hover(W - 16, 12, W - 2, 28);
+            c.tinted(Tex.NEW_NOTE, W - 13, 16, 8, 8, nh ? Theme.dark(Theme.accent) : Theme.accent, 3);
+            c.hit(W - 17, 11, W, 28, p -> {
+                open(Page.CONTACTS);
+                ContactsApp.startPicker(-1, null);
+            });
+        }
         List<Chat> chats = EssentialBridge.chats;
         if (!chats.isEmpty() || !chatSearch.get().isEmpty()) {
             searchBar(c, chatSearch, 29);
@@ -444,9 +470,14 @@ final class PhoneUI {
         if (ch != null) {
             c.face(People.skin(ch.face()), 12, 14, 16, 2);
             float room = W - 32;
-            if (ch.group()) {
-                c.text(fit(c, ch.title(), room), 30, 14, Theme.txt);
-                c.text(ch.members().size() + " members", 30, 23, Theme.mut);
+            if (ch.group()) {   // tap the name for the group's info
+                boolean gh = hover(24, 12, W, 31);
+                c.text(fit(c, ch.title(), room), 30, 14, gh ? Theme.accent : Theme.txt);
+                String sub = ch.members().size() + " members";
+                c.text(sub, 30, 23, Theme.mut);
+                c.tinted(Tex.SMALL_ARROW_RIGHT, 31 + c.width(sub), 23, 8, 8, Theme.mut, 3);
+                long gid = ch.id();
+                c.hit(24, 12, W, 31, p -> GroupChat.open(gid));
             } else {
                 Boolean on = EssentialBridge.online(ch.with());
                 String state = on == null ? "" : on ? " online" : "";
@@ -787,6 +818,16 @@ final class PhoneUI {
             if (m != null) select(m);
             return;
         }
+        if (button == InputConstants.MOUSE_BUTTON_RIGHT) {   // right-click spots (removing a wallpaper...)
+            for (int i = rightHits.size() - 1; i >= 0; i--) {
+                Canvas.Hit h = rightHits.get(i);
+                if (!h.contains(x, y)) continue;
+                h.gesture().press(new float[]{x, y});
+                saveIfChanged();
+                break;
+            }
+            return;
+        }
         if (button != InputConstants.MOUSE_BUTTON_LEFT) return;
         keepFocus = false;
         for (int i = hits.size() - 1; i >= 0; i--) {   // last drawn is on top
@@ -833,6 +874,7 @@ final class PhoneUI {
             case NOTES -> NotesApp.scroll(amount);
             case CALLS -> CallsApp.scroll(amount);
             case CONTACTS -> ContactsApp.scroll(amount);
+            case GROUP -> GroupChat.scroll(amount);
             default -> {
             }
         }
@@ -840,11 +882,12 @@ final class PhoneUI {
 
     /** A key while a text box is focused. */
     static void key(KeyEvent e) {
-        if (field != null) field.key(e);
+        if (field == SnakeApp.KEYS) SnakeApp.key(e);   // the game has the keyboard
+        else if (field != null) field.key(e);
     }
 
     static void typed(int codepoint) {
-        if (field != null) field.typed(codepoint);
+        if (field != null && field != SnakeApp.KEYS) field.typed(codepoint);
     }
 
     static void send() {
@@ -887,6 +930,7 @@ final class PhoneUI {
         active = null;
         saveIfChanged();
         NotesApp.close();
+        PaintApp.close();
         VoiceBridge.reset();
         LockScreen.locked = false;
         page = Page.HOME;
@@ -896,6 +940,7 @@ final class PhoneUI {
         pendingSend = null;
         messages = List.of();
         hits = List.of();
+        rightHits = List.of();
         mx = my = rawX = rawY = Float.NaN;
     }
 }

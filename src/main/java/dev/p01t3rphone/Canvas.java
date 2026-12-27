@@ -54,6 +54,8 @@ final class Canvas {
     private float clipTop, clipBottom;
     private final float bright = Math.max(0.3F, Math.min(1F, PhoneConfig.brightness / 100F));
     final List<Hit> hits = new ArrayList<>();
+    /** Right-click spots, as {@link #hits} but only a click. */
+    final List<Hit> rightHits = new ArrayList<>();
 
     Canvas(PoseStack pose, SubmitNodeCollector out, int w, int h) {
         this.pose = pose;
@@ -108,12 +110,12 @@ final class Canvas {
 
     /** Rectangle with its corners cut off, r = 1 or 2 pixels: the pixel-art rounded look. */
     void round(float x0, float y0, float x1, float y1, int r, int argb, int layer) {
-        if (r >= 2 && x1 - x0 >= 5 && y1 - y0 >= 5) {
-            fill(x0 + 2, y0, x1 - 2, y1, argb, layer);
-            fill(x0 + 1, y0 + 1, x0 + 2, y1 - 1, argb, layer);
-            fill(x1 - 2, y0 + 1, x1 - 1, y1 - 1, argb, layer);
-            fill(x0, y0 + 2, x0 + 1, y1 - 2, argb, layer);
-            fill(x1 - 1, y0 + 2, x1, y1 - 2, argb, layer);
+        if (r >= 2 && x1 - x0 >= 5 && y1 - y0 >= 5) {   // rounded_box_fill.png, corners kept, the rest stretched
+            x0 = snap(x0);
+            y0 = snap(y0);
+            x1 = snap(x1);
+            y1 = snap(y1);
+            slice(Tex.ROUND_FILL, 16, 16, 0, 0, 16, 16, 2, 2, 2, 2, x0, y0, x1, y1, 1, argb, layer);
         } else {
             fill(x0 + 1, y0, x1 - 1, y1, argb, layer);
             fill(x0, y0 + 1, x0 + 1, y1 - 1, argb, layer);
@@ -175,15 +177,10 @@ final class Canvas {
     }
 
     /** 1px outline of a rounded rectangle. */
+    /** rounded_box_outline.png: the ring, corners kept, edges stretched. */
     void outline(float x0, float y0, float x1, float y1, int argb, int layer) {
-        fill(x0 + 2, y0, x1 - 2, y0 + 1, argb, layer);
-        fill(x0 + 2, y1 - 1, x1 - 2, y1, argb, layer);
-        fill(x0, y0 + 2, x0 + 1, y1 - 2, argb, layer);
-        fill(x1 - 1, y0 + 2, x1, y1 - 2, argb, layer);
-        fill(x0 + 1, y0 + 1, x0 + 2, y0 + 2, argb, layer);
-        fill(x1 - 2, y0 + 1, x1 - 1, y0 + 2, argb, layer);
-        fill(x0 + 1, y1 - 2, x0 + 2, y1 - 1, argb, layer);
-        fill(x1 - 2, y1 - 2, x1 - 1, y1 - 1, argb, layer);
+        if (x1 - x0 < 5 || y1 - y0 < 5) return;
+        slice(Tex.ROUND_OUTLINE, 16, 16, 0, 0, 16, 16, 2, 2, 2, 2, snap(x0), snap(y0), snap(x1), snap(y1), 1, argb, layer);
     }
 
     /** Brightness setting: darkens everything on the screen like a real display. */
@@ -254,6 +251,16 @@ final class Canvas {
     }
 
     /** The low-res unread dot: a 5x5 pixel circle. */
+    /** A right-click on this box. */
+    void rightClick(float x0, float y0, float x1, float y1, Runnable action) {
+        rightHits.add(new Hit(x0, y0, x1, y1, new Gesture() {
+            @Override
+            public void press(float[] p) {
+                action.run();
+            }
+        }));
+    }
+
     void dot(float x, float y, int argb, int layer) {
         fill(x + 1, y, x + 4, y + 5, argb, layer);
         fill(x, y + 1, x + 5, y + 4, argb, layer);

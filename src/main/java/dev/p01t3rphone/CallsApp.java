@@ -211,8 +211,7 @@ final class CallsApp {
 
     private static void caller(Canvas c, String name, UUID uuid, String status) {
         int W = PhoneUI.W;
-        Theme.Wallpaper wp = Theme.wallpaper();
-        c.gradient(0, 0, W, PhoneUI.H, Theme.dark(wp.top()), wp.bottom(), 0);
+        Theme.paintWallpaper(c, W, PhoneUI.H, true);
         PhoneUI.statusBar(c, 0xFFFFFFFF);
         if (uuid != null) c.face(People.skin(uuid), Math.round(W / 2F - 16), 30, 32, 2);
         String n = PhoneUI.fit(c, name, W - 8);
@@ -261,8 +260,7 @@ final class CallsApp {
         if (group != null) for (VoiceBridge.Player p : VoiceBridge.players()) if (group.equals(p.group())) members.add(p);
         if (members.isEmpty() && VoiceBridge.callee != null) members.add(VoiceBridge.callee);
 
-        Theme.Wallpaper wp = Theme.wallpaper();
-        c.gradient(0, 0, W, PhoneUI.H, Theme.dark(wp.top()), wp.bottom(), 0);
+        Theme.paintWallpaper(c, W, PhoneUI.H, true);
         PhoneUI.statusBar(c, 0xFFFFFFFF);
         float y = heads(c, members, 28);
         List<String> names = new ArrayList<>();

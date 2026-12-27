@@ -413,6 +413,60 @@ public final class EssentialBridge {
         }
     }
 
+    private static Object channel(long id) throws Exception {
+        Object opt = call(chatManager, "getChannel", (Long) id);
+        return opt instanceof java.util.Optional<?> o ? o.orElse(null) : null;
+    }
+
+    /** Is this chat muted (no notifications)? */
+    static boolean muted(long id) {
+        try {
+            Object ch = channel(id);
+            return ch != null && Boolean.TRUE.equals(call(ch, "isMuted"));
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    static void setMuted(long id, boolean muted) {
+        try {
+            Object ch = channel(id);
+            if (ch != null) call(chatManager, "updateMutedState", ch, muted);
+        } catch (Throwable t) {
+            logOnce("Couldn't mute through Essential", t);
+            PhoneUI.toast("Couldn't change that");
+        }
+    }
+
+    /** Renames a group (Essential keeps names to 64 characters). */
+    static void renameGroup(long id, String name) {
+        try {
+            call(chatManager, "updateChannelInformation", id, name, null);
+        } catch (Throwable t) {
+            logOnce("Couldn't rename through Essential", t);
+            PhoneUI.toast("Couldn't rename");
+        }
+    }
+
+    static void addToGroup(long id, List<UUID> people) {
+        try {
+            call(chatManager, "addPlayersToChannel", id, people.toArray(new UUID[0]));
+        } catch (Throwable t) {
+            logOnce("Couldn't add to an Essential group", t);
+            PhoneUI.toast("Couldn't add them");
+        }
+    }
+
+    /** Takes someone out of a group; yourself to leave it. Essential says so itself if it isn't allowed. */
+    static void removeFromGroup(long id, UUID who) {
+        try {
+            call(chatManager, "removePlayerFromChannel", id, who);
+        } catch (Throwable t) {
+            logOnce("Couldn't remove from an Essential group", t);
+            PhoneUI.toast("Couldn't do that");
+        }
+    }
+
     /** New group chat; {@code opened} gets its channel id once Essential has made it. */
     static void createGroup(List<UUID> members, String name, java.util.function.LongConsumer opened) {
         Object chat = chatManager;

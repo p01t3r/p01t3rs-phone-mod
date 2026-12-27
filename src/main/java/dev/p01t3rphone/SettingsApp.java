@@ -8,7 +8,7 @@ import net.minecraft.client.Minecraft;
 
 /** The phone's Settings app, laid out like a real phone's: grouped rows, switches, sliders and sub-pages. */
 final class SettingsApp {
-    enum Sub { ROOT, DISPLAY, WALLPAPER, NOTIFICATIONS, FRIENDS, GENERAL, CONTROLS, ABOUT }
+    enum Sub { ROOT, DISPLAY, WALLPAPER, NOTIFICATIONS, FRIENDS, GENERAL, CONTROLS, ABOUT, SCREEN_TIME }
 
     private static final int ROW = 16, TOP = 31;
     private static float cardTop, cardBottom;   // the card being filled, so row highlights can round off at its corners
@@ -23,6 +23,12 @@ final class SettingsApp {
         Phone.rebinding = null;
         sub = Sub.ROOT;
         scroll = 0;
+    }
+
+    /** Straight to the Wallpaper page. */
+    static void openWallpaper() {
+        PhoneUI.open(PhoneUI.Page.SETTINGS);
+        go(Sub.WALLPAPER);
     }
 
     private static void go(Sub s) {
@@ -60,6 +66,7 @@ final class SettingsApp {
             case GENERAL -> "General";
             case CONTROLS -> "Controls";
             case ABOUT -> "About";
+            case SCREEN_TIME -> "Screen Time";
         };
         if (sub == Sub.ROOT) {
             c.text(PhoneUI.bold(title), 6, 17, Theme.txt, 1);
@@ -83,6 +90,7 @@ final class SettingsApp {
             case GENERAL -> y = general(c, y);
             case CONTROLS -> y = controls(c, y);
             case ABOUT -> y = about(c, y);
+            case SCREEN_TIME -> y = screenTime(c, y);
         }
         c.noClip();
         maxScroll = Math.max(0, y + scroll - (H - 4));
@@ -116,7 +124,93 @@ final class SettingsApp {
         card(c, y, ROW * 2);
         y = nav(c, y, Icon.NOTIFICATIONS, "Notifications", null, () -> go(Sub.NOTIFICATIONS), true);
         y = nav(c, y, Icon.FRIENDS, "Friends", null, () -> go(Sub.FRIENDS), false);
+        y += 8;
+        card(c, y, ROW);
+        ScreenTime.Day today = ScreenTime.day(java.time.LocalDate.now());
+        y = nav(c, y, Icon.SCREEN_TIME, "Screen Time", ScreenTime.format(today == null ? 0 : today.total), () -> go(Sub.SCREEN_TIME), false);
         return y + 6;
+    }
+
+    /** Screen time: today by real-world hour, the last 7 days, and today's apps. */
+    private static float screenTime(Canvas c, float y) {
+        int W = PhoneUI.W;
+        java.time.LocalDate now = java.time.LocalDate.now();
+        ScreenTime.Day today = ScreenTime.day(now);
+        long total = today == null ? 0 : today.total;
+
+        y = header(c, y, "TODAY");
+        float h = 22 + 40 + 14;
+        card(c, y, h);
+        c.text(PhoneUI.bold(ScreenTime.format(total)), 9, y + 5, Theme.txt, 1);
+        String date = now.format(java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", java.util.Locale.ENGLISH));
+        c.text(date, W - 9 - c.width(date), y + 5, Theme.mut);
+        // each hour of the day (real time), up to a full hour high
+        float cx0 = 9, cx1 = W - 9, cy1 = y + 22 + 40, bw = (cx1 - cx0) / 24F;
+        long max = 1;
+        if (today != null) for (long v : today.hours) max = Math.max(max, v);
+        max = Math.max(max, 15 * 60_000L);   // a few minutes shouldn't fill the chart
+        int nowHour = java.time.LocalTime.now().getHour();
+        c.fill(cx0, cy1, cx1, cy1 + 1, Theme.line, 3);
+        for (int i = 0; i < 24; i++) {
+            long v = today == null ? 0 : today.hours[i];
+            if (v <= 0) continue;
+            float bh = Math.max(1, Math.round(38F * v / max));
+            float x0 = Math.round(cx0 + i * bw), x1 = Math.max(x0 + 1, Math.round(cx0 + (i + 1) * bw) - 1);
+            c.fill(x0, cy1 - bh, x1, cy1, i == nowHour ? Theme.accent : Canvas.lerp(Theme.accent, Theme.section, 0.4F), 3);
+        }
+        for (int i = 0; i < 24; i += 6) c.text(String.valueOf(i), Math.round(cx0 + i * bw), cy1 + 3, Theme.fnt);
+        y += h + 8;
+
+        // the last seven days
+        y = header(c, y, "LAST 7 DAYS");
+        h = 50 + 14;
+        card(c, y, h);
+        long[] week = new long[7];
+        long wmax = 1, sum = 0;
+        for (int i = 0; i < 7; i++) {
+            ScreenTime.Day d = ScreenTime.day(now.minusDays(6 - i));
+            week[i] = d == null ? 0 : d.total;
+            wmax = Math.max(wmax, week[i]);
+            sum += week[i];
+        }
+        String avg = "Daily average " + ScreenTime.format(sum / 7);
+        c.text(PhoneUI.fit(c, avg, W - 18), 9, y + 4, Theme.mut);
+        float dy1 = y + 14 + 36, dw = (W - 18) / 7F;
+        c.fill(9, dy1, W - 9, dy1 + 1, Theme.line, 3);
+        for (int i = 0; i < 7; i++) {
+            float x0 = Math.round(9 + i * dw + dw * 0.2F), x1 = Math.round(9 + (i + 1) * dw - dw * 0.2F);
+            if (week[i] > 0) {
+                float bh = Math.max(1, Math.round(34F * week[i] / wmax));
+                c.fill(x0, dy1 - bh, x1, dy1, i == 6 ? Theme.accent : Canvas.lerp(Theme.accent, Theme.section, 0.4F), 3);
+            }
+            String letter = now.minusDays(6 - i).getDayOfWeek().getDisplayName(java.time.format.TextStyle.NARROW, java.util.Locale.ENGLISH);
+            c.text(letter, Math.round((x0 + x1) / 2F - c.width(letter) / 2F), dy1 + 3, i == 6 ? Theme.txt : Theme.fnt);
+        }
+        y += h + 8;
+
+        // today's apps, most used first
+        y = header(c, y, "MOST USED");
+        java.util.List<java.util.Map.Entry<String, Long>> apps = new java.util.ArrayList<>(today == null ? java.util.List.of() : today.apps.entrySet());
+        apps.sort((a, b) -> Long.compare(b.getValue(), a.getValue()));
+        if (apps.isEmpty()) {
+            card(c, y, ROW);
+            c.text("Nothing yet today", 9, y + 4, Theme.mut);
+            return y + ROW + 6;
+        }
+        int row = 20;
+        card(c, y, row * apps.size());
+        long top = Math.max(1, apps.get(0).getValue());
+        for (int i = 0; i < apps.size(); i++) {
+            var e = apps.get(i);
+            float ry = y + i * row;
+            String v = ScreenTime.format(e.getValue());
+            c.text(PhoneUI.fit(c, e.getKey(), W - 22 - c.width(v)), 9, ry + 3, Theme.txt);
+            c.text(v, W - 9 - c.width(v), ry + 3, Theme.mut);
+            float bw2 = Math.max(1, Math.round((W - 18) * (float) e.getValue() / top));
+            c.fill(9, ry + 13, 9 + bw2, ry + 15, Canvas.lerp(Theme.accent, Theme.section, 0.2F), 3);
+            if (i < apps.size() - 1) separator(c, ry + row - ROW, 9);
+        }
+        return y + row * apps.size() + 6;
     }
 
     private static float display(Canvas c, float y) {
@@ -152,6 +246,15 @@ final class SettingsApp {
         y = slider(c, y, 50, 100, PhoneConfig.textScale, v -> PhoneConfig.textScale = Math.round(v / 5F) * 5, false);
         y = value(c, y, "Size in Hand", PhoneConfig.size + "%", false);
         y = slider(c, y, 50, 150, PhoneConfig.size, v -> PhoneConfig.size = Math.round(v / 5F) * 5, false);
+        y += 8;
+
+        y = header(c, y, "HOLDING");
+        card(c, y, ROW * 2);
+        y = toggle(c, y, "Landscape", PhoneConfig.landscape, v -> PhoneConfig.landscape = v, true);
+        String[] hands = {"Left", "Both", "Right"};
+        rowHighlight(c, y, ROW);
+        y = value(c, y, "Hand", hands[Math.max(0, Math.min(2, PhoneConfig.hand))], false);
+        c.hit(4, y - ROW, PhoneUI.W - 4, y, p -> set(() -> PhoneConfig.hand = (PhoneConfig.hand + 1) % 3));   // tap to switch
         return y + 6;
     }
 
@@ -161,13 +264,14 @@ final class SettingsApp {
         int cols = 3;
         float gap = 6, pad = 8;
         float tw = (W - 8 - pad * 2 - gap * (cols - 1)) / cols, th = Math.round(tw * 10 / 6F);
-        int rows = (all.length + cols - 1) / cols;
+        java.util.List<String> photos = Theme.photos();
+        int rows = (all.length + photos.size() + 1 + cols - 1) / cols;   // the presets, your pictures, then +
         float h = pad + rows * (th + 14) + 2;
         card(c, y, h);
         for (int i = 0; i < all.length; i++) {
             Theme.Wallpaper wp = all[i];
             float x0 = 4 + pad + (i % cols) * (tw + gap), y0 = y + pad + (i / cols) * (th + 14);
-            boolean on = PhoneConfig.wallpaper == i;
+            boolean on = PhoneConfig.wallpaper == i && !Theme.customWallpaper();
             if (on) c.round(x0 - 2, y0 - 2, x0 + tw + 2, y0 + th + 2, 2, Theme.accent, 2);
             c.gradient(x0, y0, x0 + tw, y0 + th, wp.top(), wp.bottom(), 3);
             // little clock on the preview
@@ -176,8 +280,38 @@ final class SettingsApp {
             String name = PhoneUI.fit(c, wp.name(), tw + gap);
             c.text(name, x0 + (tw - c.width(name)) / 2F, y0 + th + 3, on ? Theme.accent : Theme.txt);
             final int idx = i;
-            c.hit(x0 - 2, y0 - 2, x0 + tw + 2, y0 + th + 12, p -> set(() -> PhoneConfig.wallpaper = idx));
+            c.hit(x0 - 2, y0 - 2, x0 + tw + 2, y0 + th + 12, p -> set(() -> {
+                PhoneConfig.wallpaper = idx;
+                PhoneConfig.customWallpaper = false;
+            }));
         }
+        // your pictures: tap to use, right-click to take off the list
+        for (int k = 0; k < photos.size(); k++) {
+            String path = photos.get(k);
+            int i = all.length + k;
+            float x0 = 4 + pad + (i % cols) * (tw + gap), y0 = y + pad + (i / cols) * (th + 14);
+            boolean on = Theme.customWallpaper() && path.equals(PhoneConfig.wallpaperFile);
+            if (on) c.round(x0 - 2, y0 - 2, x0 + tw + 2, y0 + th + 2, 2, Theme.accent, 2);
+            Images.Tex t = Theme.photo(path);
+            if (t != null) PhotosApp.cropped(c, t, x0, y0, tw, th, -1, 3);
+            else c.fill(x0, y0, x0 + tw, y0 + th, Theme.card, 3);
+            String name = PhoneUI.fit(c, "Photo " + (k + 1), tw + gap);
+            c.text(name, x0 + (tw - c.width(name)) / 2F, y0 + th + 3, on ? Theme.accent : Theme.txt);
+            c.hit(x0 - 2, y0 - 2, x0 + tw + 2, y0 + th + 12, p -> Theme.useWallpaper(path));
+            c.rightClick(x0 - 2, y0 - 2, x0 + tw + 2, y0 + th + 12, () -> {
+                Theme.removeWallpaper(path);
+                PhoneUI.toast("Wallpaper removed");
+            });
+        }
+        // + : add one from Photos
+        int i = all.length + photos.size();
+        float x0 = 4 + pad + (i % cols) * (tw + gap), y0 = y + pad + (i / cols) * (th + 14);
+        boolean hot = PhoneUI.hover(x0 - 2, y0 - 2, x0 + tw + 2, y0 + th + 12);
+        c.round(x0, y0, x0 + tw, y0 + th, 2, hot ? Theme.hover : Theme.card, 3);
+        c.tinted(Tex.NEW_NOTE, Math.round(x0 + tw / 2 - 4), Math.round(y0 + th / 2 - 4), 8, 8, Theme.accent, 4);
+        String add = PhoneUI.fit(c, "Add", tw + gap);
+        c.text(add, x0 + (tw - c.width(add)) / 2F, y0 + th + 3, Theme.accent);
+        c.hit(x0 - 2, y0 - 2, x0 + tw + 2, y0 + th + 12, p -> PhotosApp.pickWallpaper());
         return y + h + 6;
     }
 
@@ -275,9 +409,11 @@ final class SettingsApp {
 
     /** The phone's keys, changed right here: click one, then press the new key (Esc cancels). */
     private static float controls(Canvas c, float y) {
-        card(c, y, ROW * 2);
+        card(c, y, ROW * 4);
         y = keyRow(c, y, "Hold Phone", Phone.holdKey, true);
-        y = keyRow(c, y, "Look Around", Phone.lookKey, false);
+        y = keyRow(c, y, "Look Around", Phone.lookKey, true);
+        y = keyRow(c, y, "Landscape", Phone.landscapeKey, true);
+        y = keyRow(c, y, "Switch Hand", Phone.handKey, false);
         return y + 6;
     }
 
@@ -435,7 +571,7 @@ final class SettingsApp {
 
     /** Row icons (8x8 pictures). */
     enum Icon {
-        DISPLAY(Tex.DISPLAY), WALLPAPER(Tex.WALLPAPER), NOTIFICATIONS(Tex.NOTIFICATIONS), FRIENDS(Tex.FRIENDS), GENERAL(Tex.GENERAL), CONTROLS(Tex.CONTROLS), ABOUT(Tex.ABOUT);
+        DISPLAY(Tex.DISPLAY), WALLPAPER(Tex.WALLPAPER), NOTIFICATIONS(Tex.NOTIFICATIONS), FRIENDS(Tex.FRIENDS), GENERAL(Tex.GENERAL), CONTROLS(Tex.CONTROLS), ABOUT(Tex.ABOUT), SCREEN_TIME(Tex.SCREEN_TIME);
 
         final net.minecraft.resources.Identifier tex;
 

@@ -15,8 +15,10 @@ import net.minecraft.world.item.Items;
 public final class PhoneItem {
     public static final Identifier MODEL = Identifier.fromNamespaceAndPath("p01t3rphone", "phone");
     public static final Identifier BACK_MODEL = Identifier.fromNamespaceAndPath("p01t3rphone", "phone_back");
-    private static ItemStack stack, back;
-    private static final ItemStackRenderState STATE = new ItemStackRenderState(), BACK = new ItemStackRenderState();
+    /** The detailed 32x32 phone, for the one in your own hands (first person). */
+    public static final Identifier HAND_MODEL = Identifier.fromNamespaceAndPath("p01t3rphone", "phone_hand");
+    private static ItemStack stack, back, hand;
+    private static final ItemStackRenderState STATE = new ItemStackRenderState(), BACK = new ItemStackRenderState(), HAND = new ItemStackRenderState();
 
     private PhoneItem() {
     }
@@ -27,6 +29,14 @@ public final class PhoneItem {
             stack.set(DataComponents.ITEM_MODEL, MODEL);
         }
         return stack;
+    }
+
+    private static ItemStack handStack() {
+        if (hand == null) {
+            hand = new ItemStack(Items.PAPER);
+            hand.set(DataComponents.ITEM_MODEL, HAND_MODEL);
+        }
+        return hand;
     }
 
     private static ItemStack backStack() {
@@ -43,9 +53,15 @@ public final class PhoneItem {
      * (phone_back.png), a paper-thin copy turned around and laid just behind the back face.
      */
     public static void submit(PoseStack ps, SubmitNodeCollector out, int light) {
+        submit(ps, out, light, false);
+    }
+
+    /** {@code firstPerson}: the detailed phone_hand model (in your own hands) instead of the plain one. */
+    public static void submit(PoseStack ps, SubmitNodeCollector out, int light, boolean firstPerson) {
         Minecraft mc = Minecraft.getInstance();
-        mc.getItemModelResolver().updateForTopItem(STATE, stack(), ItemDisplayContext.NONE, mc.level, mc.player, 0);
-        STATE.submit(ps, out, light, OverlayTexture.NO_OVERLAY, 0);
+        ItemStackRenderState front = firstPerson ? HAND : STATE;
+        mc.getItemModelResolver().updateForTopItem(front, firstPerson ? handStack() : stack(), ItemDisplayContext.NONE, mc.level, mc.player, 0);
+        front.submit(ps, out, light, OverlayTexture.NO_OVERLAY, 0);
         mc.getItemModelResolver().updateForTopItem(BACK, backStack(), ItemDisplayContext.NONE, mc.level, mc.player, 0);
         ps.pushPose();
         ps.translate(0, 0, -1 / 32F - 0.002F);   // the item is 1/16 thick, so its back face is 1/32 behind the centre

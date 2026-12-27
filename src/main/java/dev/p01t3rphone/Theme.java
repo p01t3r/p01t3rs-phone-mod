@@ -73,6 +73,74 @@ public final class Theme {
     }
 
     static Wallpaper wallpaper() {
-        return WALLPAPERS[Math.max(0, Math.min(WALLPAPERS.length - 1, PhoneConfig.wallpaper))];
+        Wallpaper wp = WALLPAPERS[Math.max(0, Math.min(WALLPAPERS.length - 1, PhoneConfig.wallpaper))];
+        return customWallpaper() ? new Wallpaper("Photo", wp.top(), wp.bottom(), false) : wp;   // white text over a picture
+    }
+
+    public static boolean customWallpaper() {
+        return PhoneConfig.customWallpaper && !PhoneConfig.wallpaperFile.isEmpty();
+    }
+
+    /** The wallpaper picture, or null (none chosen, still loading, or the file is gone). */
+    static Images.Tex wallpaperImage() {
+        return PhoneConfig.wallpaperFile.isEmpty() ? null : photo(PhoneConfig.wallpaperFile);
+    }
+
+    static Images.Tex photo(String path) {
+        try {
+            return Images.file(java.nio.file.Path.of(path), Images.VIEW);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Your wallpaper pictures, oldest first. */
+    public static java.util.List<String> photos() {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        for (String s : PhoneConfig.wallpaperPhotos.split("\\|")) if (!s.isBlank() && !out.contains(s)) out.add(s);
+        return out;
+    }
+
+    private static void savePhotos(java.util.List<String> list) {
+        PhoneConfig.wallpaperPhotos = String.join("|", list);
+        PhoneUI.settingsChanged();
+        PhoneUI.saveIfChanged();
+    }
+
+    /** Adds a picture to your wallpapers and uses it. */
+    static void setWallpaper(java.nio.file.Path file) {
+        String path = file.toAbsolutePath().toString();
+        java.util.List<String> list = photos();
+        if (!list.contains(path)) list.add(path);
+        PhoneConfig.wallpaperFile = path;
+        PhoneConfig.customWallpaper = true;
+        savePhotos(list);
+    }
+
+    /** Uses one of your wallpaper pictures. */
+    static void useWallpaper(String path) {
+        PhoneConfig.wallpaperFile = path;
+        PhoneConfig.customWallpaper = true;
+        PhoneUI.settingsChanged();
+        PhoneUI.saveIfChanged();
+    }
+
+    /** Takes a picture off your wallpapers (the file itself stays in Photos). */
+    static void removeWallpaper(String path) {
+        java.util.List<String> list = photos();
+        list.remove(path);
+        if (path.equals(PhoneConfig.wallpaperFile)) {   // it was showing: back to the colour wallpaper
+            PhoneConfig.wallpaperFile = "";
+            PhoneConfig.customWallpaper = false;
+        }
+        savePhotos(list);
+    }
+
+    /** Fills the screen with the wallpaper; {@code dim} darkens it (behind a call). */
+    static void paintWallpaper(Canvas c, float w, float h, boolean dim) {
+        Wallpaper wp = wallpaper();
+        c.gradient(0, 0, w, h, dim ? dark(wp.top()) : wp.top(), wp.bottom(), 0);
+        Images.Tex t = customWallpaper() ? wallpaperImage() : null;
+        if (t != null) PhotosApp.cropped(c, t, 0, 0, w, h, dim ? 0xFF7A7A7A : 0xFFD0D0D0, 0);   // a little darker, for white text
     }
 }

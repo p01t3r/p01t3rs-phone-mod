@@ -18,15 +18,18 @@ import org.joml.Vector3f;
 public final class HeldRender {
     public static final Identifier PHONE_TEX = Identifier.fromNamespaceAndPath("p01t3rphone", "textures/phone.png");
 
-    // where the blue screen sits on the 16x16 texture: texels x 5..10, y 2..11. The map paper spans -7..135.
-    private static final float TEXEL = 142F / 16F;
+    // where the screen sits on phone_hand.png (32x32): texels x 9..22, y 4..25. The map paper spans -7..135.
+    private static final float TEXEL = 142F / 32F;
     private static final float SIZE = 142F;
-    private static final float SCREEN_X = -7 + 5 * TEXEL, SCREEN_Y = -7 + 2 * TEXEL;
+    static final int SCREEN_TX = 14, SCREEN_TY = 22;   // the screen, in texels
+    private static final float SCREEN_X = -7 + 9 * TEXEL, SCREEN_Y = -7 + 4 * TEXEL;
     /** The item's front face sits half a pixel in front of the middle; the screen goes just in front of that. */
     private static final float FRONT_Z = -SIZE / 32F - 0.02F;
 
     /** Set while vanilla's two-handed map code is drawing the phone. */
     public static boolean drawing;
+    /** Set while it's drawn in one hand. */
+    public static boolean selfieHold;
 
     private static final Matrix4f proj = new Matrix4f(), view = new Matrix4f();
     private static boolean haveCamera;
@@ -52,9 +55,24 @@ public final class HeldRender {
         return PhoneUI.page == PhoneUI.Page.CAMERA && !LockScreen.locked;
     }
 
+    /**
+     * The hand holding the phone alone, or null when both hands hold it. Set with the hand key; the selfie camera
+     * always uses one hand (the right one, unless you picked the left).
+     */
+    public static net.minecraft.world.entity.HumanoidArm oneHand() {
+        if (selfie() || PhoneConfig.hand != 1)
+            return PhoneConfig.hand == 0 ? net.minecraft.world.entity.HumanoidArm.LEFT : net.minecraft.world.entity.HumanoidArm.RIGHT;
+        return null;
+    }
+
+    /** The Camera's selfie mode is on: your player holds the phone out at arm's length. */
+    public static boolean selfie() {
+        return CameraApp.selfieActive();
+    }
+
     /** Camera open in your hands (not mid-photo): the world gets copied for its live view. */
     public static boolean wantsPreview() {
-        return Phone.held() && cameraRaised() && !CameraApp.capturing();
+        return Phone.held() && cameraRaised() && !CameraApp.capturing() && !selfie();
     }
 
     public static boolean visible() {
@@ -77,7 +95,9 @@ public final class HeldRender {
         ps.translate(-0.5F, -0.5F, 0.0F);
         ps.scale(0.0078125F, 0.0078125F, 0.0078125F);
         PhoneUI.updateSize();
-        float s = PhoneUI.appliedSize / 100F;
+        float s = PhoneUI.appliedSize / 100F * (selfieHold ? 1.25F : 1F);   // in one hand it's held a bit closer
+        boolean land = PhoneConfig.landscape;
+        if (land) ps.translate(0, 12, 0);   // sideways: a little lower, out of the middle of the view
         ps.translate(64, 64, 0);
         ps.scale(s, s, s);
         ps.translate(-64, -64, 0);
@@ -86,14 +106,17 @@ public final class HeldRender {
         // (front, back and a stitched side wall along every pixel edge), lit like any held item
         ps.pushPose();
         ps.translate(64, 64, 0);
+        if (land) ps.rotateDegrees(Axis.ZP, -90.0F);   // sideways: the top to the left, the home button to the right
         ps.rotateDegrees(Axis.XP, 180.0F);            // item space is y-up and faces +z; the map is y-down and faces -z
         ps.scale(SIZE, SIZE, SIZE);   // item rendering centres the 0..1 model on this point itself
-        PhoneItem.submit(ps, out, light);
+        PhoneItem.submit(ps, out, light, true);
         ps.popPose();
 
-        float px = 6 * TEXEL / PhoneUI.W;   // map units per phone pixel (the screen is 6 x 10 texels)
+        // the screen, upright either way (turned sideways it's wider than tall)
+        float px = (land ? SCREEN_TY : SCREEN_TX) * TEXEL / PhoneUI.W;   // map units per phone pixel
         ps.pushPose();
-        ps.translate(SCREEN_X, SCREEN_Y, FRONT_Z);
+        if (land) ps.translate(SCREEN_Y, SCREEN_X, FRONT_Z);   // the screen rectangle turned about the middle (64, 64)
+        else ps.translate(SCREEN_X, SCREEN_Y, FRONT_Z);
         ps.scale(px, px, 1);
         remember(ps.last().pose());
         updateHover();

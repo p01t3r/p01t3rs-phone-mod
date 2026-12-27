@@ -17,7 +17,7 @@ final class LockScreen {
         int W = PhoneUI.W, H = PhoneUI.H;
         Theme.Wallpaper wp = Theme.wallpaper();
         int ink = wp.light() ? 0xFF15151A : 0xFFFFFFFF;
-        c.gradient(0, 0, W, H, wp.top(), wp.bottom(), 0);
+        Theme.paintWallpaper(c, W, H, false);
         c.hit(0, 0, W, H, p -> unlock());
         PhoneUI.statusBar(c, ink);
         c.tinted(Tex.LOCK, Math.round(W / 2F - 8), 10, 16, 16, ink, 2);   // padlock

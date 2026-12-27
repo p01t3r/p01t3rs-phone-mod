@@ -30,4 +30,10 @@ final class Tex {
     static final Identifier SLIDER = ui("slider"), SLIDER_BUTTON = ui("slider_button");
     static final Identifier VC_ADD = ui("voicechatadd"), VC_CALL = ui("voicechatcall"), VC_HANGUP = ui("voicechathangup"),
             VC_MUTE = ui("voicechatmute"), VC_MUTED = ui("voicechatmuted");
+    static final Identifier PAINT_APP = ui("paint_app"), PAINT_PEN = ui("paint_pen"), PAINT_FILL = ui("paint_fill"),
+            PAINT_ERASE = ui("paint_erase"), PAINT_UNDO = ui("paint_undo");
+    static final Identifier TAKE_PHOTO = ui("take_photo"), FLIP_CAMERA = ui("flip_camera");
+    static final Identifier ROUND_FILL = ui("rounded_box_fill"), ROUND_OUTLINE = ui("rounded_box_outline");
+    static final Identifier SNAKE_APP = ui("snake_app");
+    static final Identifier SCREEN_TIME = ui("screentime_icon");
 }

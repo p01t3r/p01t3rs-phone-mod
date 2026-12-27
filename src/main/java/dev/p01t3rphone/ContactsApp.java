@@ -26,6 +26,9 @@ final class ContactsApp {
     private static int tab;
     private static UUID detail;                       // friend whose contact page is open
     private static boolean picking;                   // New Chat
+    private static long addTo = -1;                   // picking people to add to this group instead
+    private static boolean fromMessages;              // opened from the Chat app: Cancel goes back there
+    private static List<UUID> exclude = List.of();    // already in the group
     private static final Set<UUID> chosen = new LinkedHashSet<>();
     private static String confirm;                    // contact page action waiting for a second tap
     private static float scroll, maxScroll;
@@ -41,10 +44,28 @@ final class ContactsApp {
     private ContactsApp() {
     }
 
+    /**
+     * Opens the friend picker straight away, from the Chat app: a new chat or group ({@code groupId} -1), or
+     * people to add to group {@code groupId} (leaving out {@code existing}).
+     */
+    static void startPicker(long groupId, List<UUID> existing) {
+        picking = true;
+        chosen.clear();
+        search.set("");
+        groupName.set("");
+        scroll = 0;
+        addTo = groupId;
+        exclude = existing == null ? List.of() : List.copyOf(existing);
+        fromMessages = true;
+    }
+
     static void reset() {
         tab = 0;
         detail = null;
         picking = false;
+        addTo = -1;
+        fromMessages = false;
+        exclude = List.of();
         chosen.clear();
         confirm = null;
         scroll = 0;
@@ -390,17 +411,21 @@ final class ContactsApp {
 
     private static void newChat(Canvas c) {
         int W = PhoneUI.W, H = PhoneUI.H;
-        c.text(PhoneUI.bold("New Chat"), 6, 17, Theme.txt, 1);
+        boolean adding = addTo >= 0;
+        c.text(PhoneUI.bold(adding ? "Add People" : "New Chat"), 6, 17, Theme.txt, 1);
         action(c, "Cancel", W - 5, 18, Theme.accent, () -> {
             picking = false;
             chosen.clear();
             search.set("");
             PhoneUI.unfocus();
+            if (adding) GroupChat.open(addTo);
+            else if (fromMessages) PhoneUI.open(PhoneUI.Page.LIST);
         });
         PhoneUI.searchBar(c, search, 29);
-        int top = 46, bottomBar = chosen.size() >= 2 ? 34 : 18, row = 22;
-        List<UUID> friends = filter(EssentialBridge.relations(Rel.FRIENDS));
-        if (friends.isEmpty()) centred(c, search.get().isBlank() ? "Add friends in Contacts first" : "No results", top + 30);
+        int top = 46, bottomBar = chosen.size() >= 2 && !adding ? 34 : 18, row = 22;
+        List<UUID> friends = new ArrayList<>(filter(EssentialBridge.relations(Rel.FRIENDS)));
+        friends.removeAll(exclude);
+        if (friends.isEmpty()) centred(c, !search.get().isBlank() ? "No results" : adding ? "All your friends are in" : "Add friends in Contacts first", top + 30);
         maxScroll = Math.max(0, friends.size() * row - (H - top - bottomBar));
         scroll = Math.min(scroll, maxScroll);
         c.clip(top, H - bottomBar);
@@ -425,7 +450,7 @@ final class ContactsApp {
         // bottom: group name (for 2+ people) and the start button
         float by = H - bottomBar;
         c.fill(0, by, W, by + 1, Theme.line, 1);
-        if (chosen.size() >= 2) {
+        if (chosen.size() >= 2 && !adding) {
             boolean typing = PhoneUI.field == groupName;
             c.round(4, by + 3, W - 4, by + 16, 2, Theme.field, 1);
             c.outline(4, by + 3, W - 4, by + 16, typing ? Theme.accent : Theme.line, 2);
@@ -436,7 +461,8 @@ final class ContactsApp {
                 groupName.clickLine(p[0] - 9);
             });
         }
-        String start = chosen.isEmpty() ? "Pick friends" : chosen.size() == 1 ? "Start Chat" : "Start Group (" + chosen.size() + ")";
+        String start = chosen.isEmpty() ? "Pick friends" : adding ? "Add (" + chosen.size() + ")"
+                : chosen.size() == 1 ? "Start Chat" : "Start Group (" + chosen.size() + ")";
         int color = chosen.isEmpty() ? Theme.fnt : Theme.accent;
         float sx = Math.round((W - c.width(start)) / 2F), sy = H - 13;
         boolean hot = !chosen.isEmpty() && PhoneUI.hover(0, sy - 3, W, H);
@@ -452,6 +478,12 @@ final class ContactsApp {
         search.set("");
         groupName.set("");
         PhoneUI.unfocus();
+        if (addTo >= 0) {
+            long g = addTo;
+            EssentialBridge.addToGroup(g, people);
+            GroupChat.open(g);
+            return;
+        }
         if (people.size() == 1) {
             openDm(people.get(0));
             return;

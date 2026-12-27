@@ -31,6 +31,11 @@ public final class PhoneLayer extends RenderLayer<AvatarRenderState, PlayerModel
     @Override
     public void submit(PoseStack ps, SubmitNodeCollector out, int light, AvatarRenderState state, float yRot, float xRot) {
         if (!(state instanceof PhoneHolder h) || !h.p01t3rphone$holding()) return;
+        if (h.p01t3rphone$selfie()) return;   // selfie: the phone is the camera, so it isn't in the picture
+        if (h.p01t3rphone$hand() != 1) {   // in one hand
+            oneHand(ps, out, light, h.p01t3rphone$hand() == 0, h.p01t3rphone$landscape());
+            return;
+        }
         Minecraft mc = Minecraft.getInstance();
         // screen faces up and a little back toward the eyes; the phone's top edge points away from the body
         float nx = 0, ny = -0.952F, nz = 0.305F;   // screen direction
@@ -47,6 +52,44 @@ public final class PhoneLayer extends RenderLayer<AvatarRenderState, PlayerModel
         ps.translate(0, (arm.y - rest.y()) / 16F, (arm.z - rest.z()) / 16F);
         ps.mulPose(m);
         ps.scale(SCALE, SCALE, SCALE);
+        if (h.p01t3rphone$landscape()) ps.rotateDegrees(com.mojang.math.Axis.ZP, 90.0F);   // sideways
+        PhoneItem.submit(ps, out, light);
+        ps.popPose();
+    }
+
+    /** In one hand: across the end of the arm, screen turned back towards the face. */
+    private void oneHand(PoseStack ps, SubmitNodeCollector out, int light, boolean left, boolean landscape) {
+        float s = SELFIE_SCALE;
+        ps.pushPose();
+        (left ? getParentModel().leftArm : getParentModel().rightArm).translateAndRotate(ps);
+        Matrix4f m = new Matrix4f(
+                -1, 0, 0, 0,                                      // phone's x
+                0, 0, -1, 0,                                      // phone's top edge: up when the arm points ahead
+                0, -1, 0, 0,                                      // screen: back along the arm, toward the face
+                (left ? 1 : -1) / 16F, 11 / 16F, -s * 0.3F, 1);   // the hand holds the lower part
+        ps.mulPose(m);
+        ps.scale(s, s, s);
+        if (landscape) ps.rotateDegrees(com.mojang.math.Axis.ZP, 90.0F);
+        PhoneItem.submit(ps, out, light);
+        ps.popPose();
+    }
+
+    static final float SELFIE_SCALE = 0.5F;
+
+    /**
+     * Selfie: in the outstretched right hand, square across the end of the arm, screen turned back along the arm
+     * toward the face and the top edge pointing up. In the arm's own space (y runs down the arm to the hand).
+     */
+    private void selfie(PoseStack ps, SubmitNodeCollector out, int light) {
+        ps.pushPose();
+        getParentModel().rightArm.translateAndRotate(ps);
+        Matrix4f m = new Matrix4f(
+                -1, 0, 0, 0,                                     // phone's x
+                0, 0, -1, 0,                                     // phone's top edge: up when the arm points ahead
+                0, -1, 0, 0,                                     // screen: back along the arm, toward the face
+                -1 / 16F, 11 / 16F, -SELFIE_SCALE * 0.3F, 1);    // the hand holds the lower part
+        ps.mulPose(m);
+        ps.scale(SELFIE_SCALE, SELFIE_SCALE, SELFIE_SCALE);
         PhoneItem.submit(ps, out, light);
         ps.popPose();
     }

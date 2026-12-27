@@ -116,7 +116,7 @@ final class CalcApp {
 
         float pad = 4, gap = 3;
         float bw = (W - pad * 2 - gap * 3) / 4F;
-        float bh = Math.round(Math.min(bw, 16));
+        float bh = Math.round(Math.min(bw, Math.min(16, (H - 40 - gap * 4) / 5F)));   // sideways there's less height
         float gridH = bh * 5 + gap * 4;
         float gy = H - 4 - gridH;
 

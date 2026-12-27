@@ -20,7 +20,7 @@ public final class Phone implements ClientModInitializer {
     public static final Logger LOG = LoggerFactory.getLogger(ID);
     private static final int RED = 0xFFD8263E;
 
-    public static KeyMapping holdKey, lookKey;
+    public static KeyMapping holdKey, lookKey, landscapeKey, handKey;
     /** A phone key waiting for its new key (Settings > Controls), or null. */
     public static KeyMapping rebinding;
 
@@ -43,6 +43,8 @@ public final class Phone implements ClientModInitializer {
         KeyMapping.Category cat = KeyMapping.Category.register(Identifier.fromNamespaceAndPath(ID, "main"));
         holdKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.p01t3rphone.hold", InputConstants.KEY_0, cat));
         lookKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.p01t3rphone.look", InputConstants.KEY_LALT, cat));
+        landscapeKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.p01t3rphone.landscape", InputConstants.KEY_MINUS, cat));
+        handKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.p01t3rphone.hand", InputConstants.KEY_EQUALS, cat));
         ClientTickEvents.START_CLIENT_TICK.register(Phone::startTick);
         ClientTickEvents.END_CLIENT_TICK.register(Phone::endTick);
         VoiceBridge.init();
@@ -72,6 +74,7 @@ public final class Phone implements ClientModInitializer {
     }
 
     private static void leaveWorld() {
+        ScreenTime.save();
         held = false;
         sharing = false;
         anim = prevAnim = 0;
@@ -104,10 +107,19 @@ public final class Phone implements ClientModInitializer {
             return;
         }
         inWorld = true;
+        ScreenTime.tick(held);   // real time with the phone out
         boolean canHold = !mc.player.isSpectator() && mc.player.isAlive();
         while (holdKey.consumeClick()) {
             if (held) putAway(mc);
             else if (canHold) takeOut(mc);
+        }
+        while (landscapeKey.consumeClick()) {   // sideways and back
+            PhoneConfig.landscape = !PhoneConfig.landscape;
+            PhoneConfig.save();
+        }
+        while (handKey.consumeClick()) {   // left hand, both hands, right hand
+            PhoneConfig.hand = (PhoneConfig.hand + 1) % 3;
+            PhoneConfig.save();
         }
         // taking damage puts the phone away (the hurt animation restarting means a new hit)
         boolean hurt = mc.player.hurtTime > lastHurtTime;
@@ -192,10 +204,11 @@ public final class Phone implements ClientModInitializer {
     public static boolean onMouseButton(int button, boolean pressed) {
         Minecraft mc = Minecraft.getInstance();
         if (pressed && button == InputConstants.MOUSE_BUTTON_LEFT && onHudIcon(mc)) {
-            // clicking the HUD phone in the chat box or an inventory: close it and take the phone out
-            mc.gui.screen().onClose();
-            if (!held && mc.player != null && !mc.player.isSpectator() && mc.player.isAlive()) takeOut(mc);
-            else if (held && mc.gui.screen() == null && mc.options.getCameraType().isFirstPerson()) mc.mouseHandler.releaseMouse();
+            // clicking the HUD phone: takes the phone out, or puts it away if it's already out
+            // (closing the chat box or inventory it was clicked in)
+            if (mc.gui.screen() != null) mc.gui.screen().onClose();
+            if (held) putAway(mc);
+            else if (mc.player != null && !mc.player.isSpectator() && mc.player.isAlive()) takeOut(mc);
             return true;
         }
         if (pressed && active() && hotbarKey(InputConstants.Type.MOUSE.getOrCreate(button))) {
@@ -283,7 +296,8 @@ public final class Phone implements ClientModInitializer {
     private static boolean onHudIcon(Minecraft mc) {
         var screen = mc.gui.screen();
         if (mc.player == null || !PhoneConfig.hudIcon) return false;
-        if (!(screen instanceof net.minecraft.client.gui.screens.ChatScreen
+        boolean freeCursor = screen == null && held && !mc.mouseHandler.isMouseGrabbed();   // phone out, cursor free
+        if (!(freeCursor || screen instanceof net.minecraft.client.gui.screens.ChatScreen
                 || screen instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?>)) return false;
         var w = mc.getWindow();
         double gx = mc.mouseHandler.xpos() * w.getGuiScaledWidth() / w.getScreenWidth();
@@ -320,7 +334,6 @@ public final class Phone implements ClientModInitializer {
 
     /** The phone above the XP number, with a dot when there are unread messages. Whole pixels, lined up with the hotbar. */
     public static void drawHud(GuiGraphicsExtractor g) {
-        CameraApp.viewfinder(g);
         Banners.draw(g);
         if (!PhoneConfig.hudIcon) return;
         int x = g.guiWidth() / 2 - 8, y = g.guiHeight() - 54;

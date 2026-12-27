@@ -25,6 +25,7 @@ final class PhotosApp {
     private static int index = -1;
     private static String remoteId;          // viewing a picture from a chat instead of a file
     private static long pickFor = -1;        // opened from a chat's photo button: Send goes straight there
+    private static boolean pickWallpaper;    // opened from Settings' + : tapping a photo makes it a wallpaper
     private static float scroll, maxScroll;
     private static float zoom = 1, panX, panY;   // full-screen viewer: scroll to zoom, drag to move around
 
@@ -34,12 +35,19 @@ final class PhotosApp {
     /** Open the gallery; {@code chatId >= 0} means picking a picture to send to that chat. */
     static void open(long chatId) {
         fromCamera = false;
+        pickWallpaper = false;
         sub = Sub.GRID;
         pickFor = chatId;
         remoteId = null;
         index = -1;
         scroll = 0;
         scan();
+    }
+
+    /** Opened from the wallpaper settings: pick a photo to add as a wallpaper. */
+    static void pickWallpaper() {
+        PhoneUI.open(PhoneUI.Page.PHOTOS);
+        pickWallpaper = true;
     }
 
     /** Straight to the newest screenshot (the photo just taken). */
@@ -155,6 +163,7 @@ final class PhotosApp {
         if (Util.getMillis() - scannedAt > 5000) scan();   // pick up new screenshots
         c.fill(0, 0, W, H, Theme.bg, 0);
         if (pickFor >= 0) titleBar(c, "Chat", () -> PhoneUI.open(PhoneUI.Page.CHAT), "Photos", Theme.bg, Theme.txt);
+        else if (pickWallpaper) titleBar(c, "Settings", SettingsApp::openWallpaper, "Pick", Theme.bg, Theme.txt);
         else titleBar(c, null, null, "Photos", Theme.bg, Theme.txt);
         c.fill(0, 30, W, 31, Theme.line, 2);
         if (files.isEmpty()) {
@@ -176,6 +185,11 @@ final class PhotosApp {
             else cropped(c, t, x0, y0, size, size, 1);
             final int idx = i;
             c.hit(x0, y0, x0 + size, y0 + size, p -> {
+                if (pickWallpaper) {   // straight in as a wallpaper, back to the settings
+                    Theme.setWallpaper(files.get(idx));
+                    SettingsApp.openWallpaper();
+                    return;
+                }
                 index = idx;
                 resetZoom();
                 sub = Sub.VIEW;
@@ -187,6 +201,10 @@ final class PhotosApp {
 
     /** Draws a texture filling the box, cropping the middle (like a gallery thumbnail). */
     private static void cropped(Canvas c, Images.Tex t, float x0, float y0, float w, float h, int layer) {
+        cropped(c, t, x0, y0, w, h, -1, layer);
+    }
+
+    static void cropped(Canvas c, Images.Tex t, float x0, float y0, float w, float h, int tint, int layer) {
         float ta = t.w() / (float) t.h(), ba = w / h;
         float u0 = 0, u1 = 1, v0 = 0, v1 = 1;
         if (ta > ba) {
@@ -198,7 +216,7 @@ final class PhotosApp {
             v0 = (1 - keep) / 2;
             v1 = 1 - v0;
         }
-        c.image(t.id(), x0, y0, x0 + w, y0 + h, u0, v0, u1, v1, layer);
+        c.image(t.id(), x0, y0, x0 + w, y0 + h, u0, v0, u1, v1, tint, layer);
     }
 
     private static void view(Canvas c) {
@@ -276,11 +294,14 @@ final class PhotosApp {
         }
         if (!remote) {
             String label = pickFor >= 0 ? "Send" : "Share";
-            float bw = c.width(label) + 16, x0 = (W - bw) / 2, y0 = H - 18;
-            boolean hot = PhoneUI.hover(x0, y0, x0 + bw, y0 + 13);
-            c.round(x0, y0, x0 + bw, y0 + 13, 2, hot ? Theme.dark(Theme.accent) : Theme.accent, 2);
-            c.text(label, x0 + 8, y0 + 3, 0xFFFFFFFF);
-            c.hit(x0, y0, x0 + bw, y0 + 13, p -> {
+            boolean wall = pickFor < 0;   // picking a photo for a chat: just Send
+            String wl = "Wallpaper";
+            float b1 = c.width(label) + 12, b2 = wall ? c.width(wl) + 12 : 0, gap = wall ? 4 : 0;
+            float x0 = Math.round((W - b1 - gap - b2) / 2), y0 = H - 18;
+            boolean hot = PhoneUI.hover(x0, y0, x0 + b1, y0 + 13);
+            c.round(x0, y0, x0 + b1, y0 + 13, 2, hot ? Theme.dark(Theme.accent) : Theme.accent, 2);
+            c.text(label, x0 + 6, y0 + 3, 0xFFFFFFFF);
+            c.hit(x0, y0, x0 + b1, y0 + 13, p -> {
                 if (pickFor >= 0) {
                     send(pickFor);
                     PhoneUI.open(PhoneUI.Page.CHAT);
@@ -289,6 +310,17 @@ final class PhotosApp {
                     scroll = 0;
                 }
             });
+            if (wall) {
+                float wx = x0 + b1 + gap;
+                boolean wh = PhoneUI.hover(wx, y0, wx + b2, y0 + 13);
+                c.round(wx, y0, wx + b2, y0 + 13, 2, wh ? 0xFF4A4A50 : 0xFF333336, 2);
+                c.text(wl, wx + 6, y0 + 3, 0xFFFFFFFF);
+                c.hit(wx, y0, wx + b2, y0 + 13, p -> {
+                    if (index < 0 || index >= files.size()) return;
+                    Theme.setWallpaper(files.get(index));
+                    PhoneUI.toast("Wallpaper set");
+                });
+            }
         }
     }
 

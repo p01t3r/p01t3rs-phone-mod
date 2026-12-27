@@ -27,7 +27,9 @@ final class HomeScreen {
             new App("notes", "Notes", () -> PhoneUI.open(PhoneUI.Page.NOTES)),
             new App("calls", "Phone", () -> PhoneUI.open(PhoneUI.Page.CALLS)),
             new App("contacts", "Contacts", () -> PhoneUI.open(PhoneUI.Page.CONTACTS)),
-            new App("camera", "Camera", () -> PhoneUI.open(PhoneUI.Page.CAMERA)));
+            new App("camera", "Camera", () -> PhoneUI.open(PhoneUI.Page.CAMERA)),
+            new App("paint", "Paint", () -> PhoneUI.open(PhoneUI.Page.PAINT)),
+            new App("snake", "Snake", () -> PhoneUI.open(PhoneUI.Page.SNAKE)));
     private static final long HOLD_MS = 450;
     private static final int GRID_TOP = 18;   // just under the status bar (the clock and date are on the lock screen)
 
@@ -109,7 +111,7 @@ final class HomeScreen {
         float icon = PhoneUI.icon();
         Theme.Wallpaper wp = Theme.wallpaper();
         int ink = wp.light() ? 0xFF15151A : 0xFFFFFFFF;
-        c.gradient(0, 0, W, H, wp.top(), wp.bottom(), 0);
+        Theme.paintWallpaper(c, W, H, false);
         // empty space: leaves edit mode when tapped
         c.hit(0, 0, W, H, p -> {
             if (editing) editing = false;
@@ -166,6 +168,8 @@ final class HomeScreen {
             case "calls" -> Tex.PHONE_APP;
             case "contacts" -> Tex.CONTACTS_APP;
             case "camera" -> Tex.CAMERA_APP;
+            case "paint" -> Tex.PAINT_APP;
+            case "snake" -> Tex.SNAKE_APP;
             default -> Tex.SETTINGS_APP;
         }, x0, y0, icon, icon, layer);
         if (hot || lifted) c.tinted(Tex.APP_OUTLINE, x0, y0, icon, icon, ink, layer + 1);
