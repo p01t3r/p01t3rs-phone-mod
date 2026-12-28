@@ -20,5 +20,8 @@ public abstract class GuiRendererMixin {
     @Inject(method = "preparePictureInPicture", at = @At("HEAD"))
     private void p01t3rphone$selfie(CallbackInfo ci) {
         SelfiePreview.render(featureRenderDispatcher);
+        dev.p01t3rphone.MiniView.render(featureRenderDispatcher);   // CraftMine's 3D view
+        dev.p01t3rphone.CraftMineIcons.render(featureRenderDispatcher);   // and its block icons (once)
+        dev.p01t3rphone.BackCameraView.render(featureRenderDispatcher);   // the camera's view when a shader pack is on
     }
 }

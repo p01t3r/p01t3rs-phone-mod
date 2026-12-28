@@ -28,6 +28,7 @@ public abstract class AvatarRendererMixin {
     @Inject(method = "extractRenderState(Lnet/minecraft/world/entity/Avatar;Lnet/minecraft/client/renderer/entity/state/AvatarRenderState;F)V", at = @At("TAIL"))
     private void p01t3rphone$holdPhone(Avatar entity, AvatarRenderState state, float partialTicks, CallbackInfo ci) {
         Minecraft mc = Minecraft.getInstance();
+        state.nameTag = dev.p01t3rphone.Seen.nametag(entity.getUUID(), state.nameTag);   // phone icon for players with the mod
         boolean holding;
         if (entity == mc.player) {
             holding = (HeldRender.visible() || HeldRender.selfie()) && !dev.p01t3rphone.EssentialBridge.emoting();   // an Essential emote owns the arms
@@ -39,7 +40,7 @@ public abstract class AvatarRendererMixin {
         ((PhoneHolder) state).p01t3rphone$setHolding(holding);
         ((PhoneHolder) state).p01t3rphone$setSelfie(holding && entity == mc.player && HeldRender.selfie());
         boolean own = entity == mc.player;   // others' hand and orientation aren't known: both hands, upright
-        ((PhoneHolder) state).p01t3rphone$setHand(own ? dev.p01t3rphone.PhoneConfig.hand : 1, own && dev.p01t3rphone.PhoneConfig.landscape);
+        ((PhoneHolder) state).p01t3rphone$setHand(own ? dev.p01t3rphone.PhoneConfig.hand : 1, own && dev.p01t3rphone.Phone.landscape());
         if (!holding) return;
         // both hands are on the phone (drawn by PhoneLayer): nothing else in them, no item poses
         state.rightHandItemState.clear();

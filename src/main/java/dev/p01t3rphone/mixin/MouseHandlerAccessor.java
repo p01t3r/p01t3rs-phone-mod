@@ -12,6 +12,12 @@ public interface MouseHandlerAccessor {
     @Accessor("xpos")
     void p01t3rphone$setX(double x);
 
+    @Accessor("xpos")
+    double p01t3rphone$x();
+
+    @Accessor("ypos")
+    double p01t3rphone$y();
+
     @Accessor("ypos")
     void p01t3rphone$setY(double y);
 }

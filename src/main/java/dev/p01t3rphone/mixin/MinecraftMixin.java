@@ -10,6 +10,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 /** Tabbing out while holding the phone doesn't open the pause menu ("Pause on lost focus"). */
 @Mixin(Minecraft.class)
 public abstract class MinecraftMixin {
+    /** The Camera's shutter waits for whole frames drawn without the phone. */
+    @Inject(method = "renderFrame", at = @At("TAIL"))
+    private void p01t3rphone$frameDone(boolean advance, CallbackInfo ci) {
+        dev.p01t3rphone.CameraApp.frameDone();
+    }
+
     @Inject(method = "pauseIfInactive", at = @At("HEAD"), cancellable = true)
     private void p01t3rphone$noPause(CallbackInfo ci) {
         if (Phone.held()) ci.cancel();
