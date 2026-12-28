@@ -2,8 +2,9 @@
   "required": true,
   "minVersion": "0.8",
   "package": "dev.p01t3rphone.mixin",
+  "plugin": "dev.p01t3rphone.compat.PhoneMixinPlugin",
   "compatibilityLevel": "JAVA_21",
-  "client": ["FirstPersonRendererMixin", "FirstPersonRendererInvoker", "GameRendererMixin", "MouseHandlerMixin", "MouseHandlerAccessor", "KeyboardHandlerMixin", "HudMixin", "LevelRendererMixin", "AvatarRendererMixin", "MinecraftMixin", "AvatarRenderStateMixin", "LivingEntityRendererInvoker", "PlayerModelMixin",
+  "client": ["FirstPersonRendererMixin", "v263.FirstPersonRendererInvoker", "v263.FirstPersonMapMixin", "v263.HudMixin", "v264.FirstPersonRendererInvoker", "v264.FirstPersonMapMixin", "v264.HudMixin", "GameRendererMixin", "MouseHandlerMixin", "MouseHandlerAccessor", "KeyboardHandlerMixin", "LevelRendererMixin", "AvatarRendererMixin", "MinecraftMixin", "AvatarRenderStateMixin", "LivingEntityRendererInvoker", "PlayerModelMixin",
     "OptionsMixin",
     "AvatarAccessor",
     "ChatListenerMixin",
@@ -11,6 +12,10 @@
     "HudAccessor",
     "CameraMixin",
     "PipAccessor",
-    "GuiRendererMixin"],
+    "GuiRendererMixin",
+    "PlayerTabOverlayMixin",
+    "GameRendererInvoker",
+    "CameraFovMixin",
+    "EssentialNotifyMixin"],
   "injectors": {"defaultRequire": 1}
 }
