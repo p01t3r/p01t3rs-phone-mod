@@ -56,18 +56,40 @@ public final class PhoneClothScreen {
                 .setSaveConsumer(v -> PhoneConfig.hand = java.util.Arrays.asList(hands).indexOf(v)).build());
         gen.addEntry(e.startIntSlider(t("Brightness"), PhoneConfig.brightness, 30, 100).setDefaultValue(100)
                 .setTextGetter(v -> t(v + "%")).setSaveConsumer(v -> PhoneConfig.brightness = v).build());
-        gen.addEntry(e.startIntSlider(t("Text size"), PhoneConfig.textScale, 50, 100).setDefaultValue(100)
+        gen.addEntry(e.startIntSlider(t("Text size"), PhoneConfig.textScale, 75, 100).setDefaultValue(100)
                 .setTextGetter(v -> t(v + "%")).setSaveConsumer(v -> PhoneConfig.textScale = v).build());
         gen.addEntry(e.startBooleanToggle(t("Phone above XP bar"), PhoneConfig.hudIcon).setDefaultValue(true)
                 .setTooltip(t("Show the phone icon above the XP number.")).setSaveConsumer(v -> PhoneConfig.hudIcon = v).build());
         gen.addEntry(e.startBooleanToggle(t("New message dot"), PhoneConfig.unreadDot).setDefaultValue(true)
                 .setTooltip(t("Red dot on the phone icon when you have unread messages.")).setSaveConsumer(v -> PhoneConfig.unreadDot = v).build());
+        gen.addEntry(e.startIntSlider(t("SteadyHold"), PhoneConfig.steadyHold, 0, 100).setDefaultValue(0)
+                .setTextGetter(v -> t(v + "%")).setTooltip(t("100% = no bobbing while holding the phone."))
+                .setSaveConsumer(v -> PhoneConfig.steadyHold = v).build());
+        gen.addEntry(e.startBooleanToggle(t("Toggle Look Around"), PhoneConfig.lookToggle).setDefaultValue(false)
+                .setTooltip(t("On: press the Look Around key to look, press again to stop. Off: hold it."))
+                .setSaveConsumer(v -> PhoneConfig.lookToggle = v).build());
+        gen.addEntry(e.startBooleanToggle(t("Phone icon on nametags"), PhoneConfig.iconNametag).setDefaultValue(true)
+                .setTooltip(t("Players with the mod.")).setSaveConsumer(v -> PhoneConfig.iconNametag = v).build());
+        gen.addEntry(e.startBooleanToggle(t("Phone icon in tab list"), PhoneConfig.iconTab).setDefaultValue(true)
+                .setSaveConsumer(v -> PhoneConfig.iconTab = v).build());
         gen.addEntry(e.startBooleanToggle(t("Hide crosshair while holding"), PhoneConfig.hideCrosshair).setDefaultValue(true)
                 .setSaveConsumer(v -> PhoneConfig.hideCrosshair = v).build());
         gen.addEntry(e.startBooleanToggle(t("Lock screen"), PhoneConfig.lockScreen).setDefaultValue(true)
                 .setSaveConsumer(v -> PhoneConfig.lockScreen = v).build());
         gen.addEntry(e.startBooleanToggle(t("Notification banners"), PhoneConfig.banners).setDefaultValue(true)
                 .setSaveConsumer(v -> PhoneConfig.banners = v).build());
+        String[] corners = {"Top Right", "Top Left", "Top Middle", "Bottom Right", "Bottom Left"};
+        String[] cornerIds = {"TOP_RIGHT", "TOP_LEFT", "TOP_MIDDLE", "BOTTOM_RIGHT", "BOTTOM_LEFT"};
+        int ci = java.util.Arrays.asList(cornerIds).indexOf(PhoneConfig.bannerCorner);
+        gen.addEntry(e.startSelector(t("Notification position"), corners, corners[Math.max(0, ci)]).setDefaultValue("Top Right")
+                .setSaveConsumer(v -> PhoneConfig.bannerCorner = cornerIds[java.util.Arrays.asList(corners).indexOf(v)]).build());
+        String[] notes = dev.p01t3rphone.Sfx.NOTES.stream().map(dev.p01t3rphone.Sfx::noteName).toArray(String[]::new);
+        gen.addEntry(e.startSelector(t("Notification sound"), notes, dev.p01t3rphone.Sfx.noteName(PhoneConfig.notifySound)).setDefaultValue("Chime")
+                .setSaveConsumer(v -> {
+                    for (String id : dev.p01t3rphone.Sfx.NOTES) if (dev.p01t3rphone.Sfx.noteName(id).equals(v)) PhoneConfig.notifySound = id;
+                }).build());
+        gen.addEntry(e.startIntSlider(t("Volume"), PhoneConfig.volume, 0, 100).setDefaultValue(100)
+                .setTextGetter(v -> t(v + "%")).setSaveConsumer(v -> PhoneConfig.volume = v).build());
         gen.addEntry(e.startBooleanToggle(t("24-hour clock"), PhoneConfig.clock24).setDefaultValue(false)
                 .setSaveConsumer(v -> PhoneConfig.clock24 = v).build());
 
