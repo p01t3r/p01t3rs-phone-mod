@@ -17,7 +17,9 @@ public final class PhoneItem {
     public static final Identifier BACK_MODEL = Identifier.fromNamespaceAndPath("p01t3rphone", "phone_back");
     /** The detailed 32x32 phone, for the one in your own hands (first person). */
     public static final Identifier HAND_MODEL = Identifier.fromNamespaceAndPath("p01t3rphone", "phone_hand");
-    private static ItemStack stack, back, hand;
+    /** The same with the silent switch flipped (red), while notifications are off. */
+    public static final Identifier HAND_SILENCED_MODEL = Identifier.fromNamespaceAndPath("p01t3rphone", "phone_hand_silenced");
+    private static ItemStack stack, back, hand, handSilenced;
     private static final ItemStackRenderState STATE = new ItemStackRenderState(), BACK = new ItemStackRenderState(), HAND = new ItemStackRenderState();
 
     private PhoneItem() {
@@ -32,6 +34,13 @@ public final class PhoneItem {
     }
 
     private static ItemStack handStack() {
+        if (PhoneConfig.silent) {
+            if (handSilenced == null) {
+                handSilenced = new ItemStack(Items.PAPER);
+                handSilenced.set(DataComponents.ITEM_MODEL, HAND_SILENCED_MODEL);
+            }
+            return handSilenced;
+        }
         if (hand == null) {
             hand = new ItemStack(Items.PAPER);
             hand.set(DataComponents.ITEM_MODEL, HAND_MODEL);
@@ -62,6 +71,7 @@ public final class PhoneItem {
         ItemStackRenderState front = firstPerson ? HAND : STATE;
         mc.getItemModelResolver().updateForTopItem(front, firstPerson ? handStack() : stack(), ItemDisplayContext.NONE, mc.level, mc.player, 0);
         front.submit(ps, out, light, OverlayTexture.NO_OVERLAY, 0);
+        if (firstPerson) return;   // phone_hand has its own sides; the back's outline would stick out past them as dark lines
         mc.getItemModelResolver().updateForTopItem(BACK, backStack(), ItemDisplayContext.NONE, mc.level, mc.player, 0);
         ps.pushPose();
         ps.translate(0, 0, -1 / 32F - 0.002F);   // the item is 1/16 thick, so its back face is 1/32 behind the centre

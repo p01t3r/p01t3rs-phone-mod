@@ -14,10 +14,15 @@ final class NotesApp {
     private static final Gson GSON = new Gson();
     private static List<String> notes;
     private static int open = -1;           // note being edited
-    static final TextField editor = new TextField(true, 5000);
+    static final TextField editor = new TextField(true, 20000);
+
+    static {
+        editor.checklists = true;
+    }
     private static String lastSeen = "";
     private static long lastEdit;
     private static float scroll, maxScroll;
+    private static float view, maxView;   // scrolling the formatted note
     private static boolean confirmDelete;
 
     private NotesApp() {
@@ -107,12 +112,47 @@ final class NotesApp {
     }
 
     static void scroll(double amount) {
-        if (open >= 0) editor.scrollY = Math.max(0, Math.min(editor.maxScrollY, editor.scrollY - (float) amount * 10));
+        if (open >= 0 && PhoneUI.field != editor) view = Math.max(0, Math.min(maxView, view - (float) amount * 10));
+        else if (open >= 0) editor.scrollY = Math.max(0, Math.min(editor.maxScrollY, editor.scrollY - (float) amount * 10));
         else scroll = Math.max(0, Math.min(maxScroll, scroll - (float) amount * 11));
     }
 
+    /** The note without its checkbox markers or Markdown heading marks (for the list). */
+    private static String plain(String note) {
+        return note.replaceAll("(?m)^\\[[ xX]\\] ", "").replaceAll("(?m)^#{1,6} ", "");
+    }
+
+    /** A .md or .txt file from the computer becomes a new note. */
+    private static void importFile(Path f) {
+        try {
+            if (Files.size(f) > 1_000_000) {
+                PhoneUI.toast("That file's too big");
+                return;
+            }
+            String text = Markdown.fromFile(Files.readString(f, java.nio.charset.StandardCharsets.UTF_8));
+            boolean cut = text.length() > 20000;
+            if (cut) text = text.substring(0, 20000);
+            if (text.isBlank()) {
+                PhoneUI.toast("That file's empty");
+                return;
+            }
+            commit();
+            notes().add(0, text);
+            save();
+            open = 0;
+            editor.set(text);
+            editor.cursor = 0;
+            lastSeen = text;
+            view = 0;
+            PhoneUI.toast(cut ? "Imported (cut to 20,000 characters)" : "Imported");
+        } catch (Exception e) {
+            Phone.LOG.warn("Couldn't import a note: {}", e.toString());
+            PhoneUI.toast("Couldn't read that file");
+        }
+    }
+
     private static String title(String note) {
-        String first = note.strip().split("\n", 2)[0];
+        String first = plain(note).strip().split("\n", 2)[0];
         return first.isEmpty() ? "New Note" : first;
     }
 
@@ -133,6 +173,12 @@ final class NotesApp {
             editor.set("");
             PhoneUI.focus(editor);
         });
+        // import a .md / .txt file
+        String imp = "Import";
+        float ix = W - 20 - c.width(imp);
+        boolean ih = PhoneUI.hover(ix - 3, 12, W - 17, 31);
+        c.text(imp, ix, 18, ih ? Theme.dark(Theme.accent) : Theme.accent);
+        c.hit(ix - 3, 12, W - 17, 31, p -> FilePicker.open("Notes (.md, .txt)", "md;txt", NotesApp::importFile));
         c.fill(0, 30, W, 31, Theme.line, 1);
 
         List<String> n = notes();
@@ -151,7 +197,8 @@ final class NotesApp {
             if (PhoneUI.my >= top && PhoneUI.hover(0, y, W, y + row)) c.fill(0, y, W, y + row - 1, Theme.hover, 1);
             String note = n.get(i);
             c.text(PhoneUI.fit(c, title(note), W - 10), 5, y + 3, Theme.txt);
-            String rest = note.strip().contains("\n") ? note.strip().split("\n", 2)[1].replace('\n', ' ').strip() : "";
+            String body = plain(note).strip();
+            String rest = body.contains("\n") ? body.split("\n", 2)[1].replace('\n', ' ').strip() : "";
             c.text(PhoneUI.fit(c, rest.isEmpty() ? "No additional text" : rest, W - 10), 5, y + 12, Theme.mut);
             c.fill(5, y + row - 1, W, y + row, Theme.line, 1);
             final int idx = i;
@@ -160,6 +207,7 @@ final class NotesApp {
                 editor.set(notes().get(idx));
                 editor.cursor = editor.text.length();
                 editor.scrollY = 0;
+                view = 0;
             });
         }
         c.noClip();
@@ -206,6 +254,23 @@ final class NotesApp {
             confirmDelete = true;
             PhoneUI.unfocus();
         });
+        // checklist: the line you're on becomes an item (or stops being one)
+        float kx = dx - 16;
+        boolean kh = PhoneUI.hover(kx - 2, 13, kx + 11, 30);
+        int kc = kh ? Theme.dark(Theme.accent) : Theme.accent;
+        c.fill(kx, 17, kx + 8, 18, kc, 3);
+        c.fill(kx, 24, kx + 8, 25, kc, 3);
+        c.fill(kx, 18, kx + 1, 24, kc, 3);
+        c.fill(kx + 7, 18, kx + 8, 24, kc, 3);
+        c.fill(kx + 2, 21, kx + 3, 22, kc, 3);
+        c.fill(kx + 3, 22, kx + 4, 23, kc, 3);
+        c.fill(kx + 4, 21, kx + 5, 22, kc, 3);
+        c.fill(kx + 5, 20, kx + 6, 21, kc, 3);
+        c.hit(kx - 3, 12, kx + 12, 31, p -> {
+            PhoneUI.keepFocus();
+            PhoneUI.focus(editor);
+            editor.toggleChecklistLine();
+        });
         c.fill(0, 30, W, 31, Theme.line, 1);
         if (confirmDelete) {
             confirm(c);
@@ -214,8 +279,45 @@ final class NotesApp {
         float x0 = 5, y0 = 35, h = H - y0 - 4;
         int width = W - 10;
         boolean focused = PhoneUI.field == editor;
+        if (!focused && editor.text.length() > 0) {   // reading: formatted as Markdown; tap a line to type
+            c.clip(31, H);
+            float total = Markdown.draw(c, editor.get(), x0, y0, width, 31, H, Math.round(view), new Markdown.Actions() {
+                @Override
+                public void toggle(int at) {
+                    if (at + 1 < editor.text.length()) {
+                        editor.text.setCharAt(at + 1, editor.text.charAt(at + 1) == ' ' ? 'x' : ' ');
+                        PhoneUI.clickSound();
+                    }
+                }
+
+                @Override
+                public void link(String url) {
+                    BrowserApp.openLink(url);
+                }
+
+                @Override
+                public void edit(int lineEnd) {
+                    PhoneUI.keepFocus();
+                    PhoneUI.focus(editor);
+                    editor.cursor = Math.min(lineEnd, editor.text.length());
+                    editor.anchor = -1;
+                }
+            });
+            c.noClip();
+            maxView = Math.max(0, total - h);
+            view = Math.min(view, maxView);
+            if (maxView > 0) PhoneUI.scrollbar(c, 31, H, view, maxView, v -> view = v);
+            return;
+        }
         editor.drawArea(c, x0, y0, width, h, focused, "Start typing", Theme.txt, Theme.fnt, Canvas.lerp(Theme.bg, Theme.accent, 0.45F));
         c.tap(0, y0 - 2, W, H, p -> {
+            int box = editor.checkboxAt(c, p[0] - x0, p[1] - y0, width);
+            if (box >= 0) {   // tick / untick, without moving the cursor or bringing up typing
+                if (PhoneUI.field == editor) PhoneUI.keepFocus();
+                editor.toggleCheck(box);
+                PhoneUI.clickSound();
+                return;
+            }
             PhoneUI.keepFocus();
             PhoneUI.focus(editor);
             editor.clickArea(c, p[0] - x0, p[1] - y0, width);

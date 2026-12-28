@@ -8,7 +8,7 @@ import net.minecraft.client.Minecraft;
 
 /** The phone's Settings app, laid out like a real phone's: grouped rows, switches, sliders and sub-pages. */
 final class SettingsApp {
-    enum Sub { ROOT, DISPLAY, WALLPAPER, NOTIFICATIONS, FRIENDS, GENERAL, CONTROLS, ABOUT, SCREEN_TIME }
+    enum Sub { ROOT, DISPLAY, WALLPAPER, NOTIFICATIONS, FRIENDS, GENERAL, CONTROLS, ABOUT, SCREEN_TIME, SOUND, POSITION }
 
     private static final int ROW = 16, TOP = 31;
     private static float cardTop, cardBottom;   // the card being filled, so row highlights can round off at its corners
@@ -21,11 +21,16 @@ final class SettingsApp {
 
     static void reset() {
         Phone.rebinding = null;
+        editing = null;
         sub = Sub.ROOT;
         scroll = 0;
     }
 
     /** Straight to the Wallpaper page. */
+    static void closeEditor() {
+        editing = null;
+    }
+
     static void openWallpaper() {
         PhoneUI.open(PhoneUI.Page.SETTINGS);
         go(Sub.WALLPAPER);
@@ -42,19 +47,120 @@ final class SettingsApp {
             case ROOT -> {
                 return false;
             }
+            case SOUND, POSITION -> go(Sub.NOTIFICATIONS);
             default -> go(Sub.ROOT);
         }
         return true;
     }
 
     static void scroll(double amount) {
+        if (editing != null) {   // the editor: scroll zooms
+            editZoom = Math.max(1, Math.min(4, editZoom * (float) Math.pow(1.1, amount)));
+            return;
+        }
         scroll = Math.max(0, Math.min(maxScroll, scroll - (float) amount * 11));
+    }
+
+    // ------------------------------------------------------------------ wallpaper editor
+
+    private static String editing;                  // the wallpaper picture being moved, or null
+    private static float editZoom = 1, editX = 0.5F, editY = 0.5F;
+
+    private static void edit(String path) {
+        float[] cr = Theme.crop(path);
+        editing = path;
+        editZoom = cr[0];
+        editX = cr[1];
+        editY = cr[2];
+    }
+
+    /** Drag to move the picture, scroll (or - / +) to zoom; Done keeps it, Cancel doesn't, Remove takes it off the list. */
+    private static void editor(Canvas c) {
+        int W = PhoneUI.W, H = PhoneUI.H;
+        c.fill(0, 0, W, H, 0xFF000000, -1);
+        Images.Tex t = Theme.photo(editing);
+        float[] crop = {editZoom, editX, editY};
+        if (t != null) {
+            float[] uv = Theme.cropUV(t, W, H, crop);
+            editX = (uv[0] + uv[2]) / 2;   // kept inside the picture
+            editY = (uv[1] + uv[3]) / 2;
+            Theme.drawPlaced(c, t, 0, 0, W, H, crop, 0xFFD0D0D0, 0);
+            final float ku = uv[2] - uv[0], kv = uv[3] - uv[1];
+            c.gesture(0, 28, W, H - 32, new Canvas.Gesture() {
+                float lx, ly;
+
+                @Override
+                public void press(float[] p) {
+                    lx = p[0];
+                    ly = p[1];
+                }
+
+                @Override
+                public void move(float[] p) {
+                    editX -= (p[0] - lx) / W * ku;   // the picture follows the mouse
+                    editY -= (p[1] - ly) / H * kv;
+                    lx = p[0];
+                    ly = p[1];
+                }
+            });
+        } else {
+            String m = Images.failed("f" + Images.VIEW + ":" + java.nio.file.Path.of(editing)) ? "Picture missing" : "Loading...";
+            c.text(m, Math.round((W - c.width(m)) / 2F), H / 2F - 4, 0xFFB4B4BA);
+        }
+        // top: Cancel, title, Done
+        c.fill(0, 0, W, 28, 0xB0000000, 1);
+        PhoneUI.statusBar(c, 0xFFFFFFFF);
+        c.text("Cancel", 5, 16, 0xFFFFFFFF);
+        c.hit(0, 12, c.width("Cancel") + 8, 28, p -> editing = null);
+        String done = "Done";
+        float dx = W - 5 - c.width(done);
+        c.text(done, dx, 16, Theme.accent);
+        c.hit(dx - 4, 12, W, 28, p -> {
+            Theme.setCrop(editing, editZoom, editX, editY);
+            editing = null;
+        });
+        String title = "Move";
+        c.text(PhoneUI.bold(title), Math.round((W - c.width(title)) / 2F), 16, 0xFFFFFFFF, 1);
+        // bottom: the hint, then zoom out, reset, zoom in, remove
+        c.fill(0, H - 32, W, H, 0xB0000000, 1);
+        String hint = PhoneUI.fit(c, "Drag to move, scroll to zoom", W - 8);
+        c.text(hint, Math.round((W - c.width(hint)) / 2F), H - 29, 0xFFB4B4BA);
+        String[] labels = {"-", "Reset", "+", "Remove"};
+        float bw = (W - 8 - 3 * 3) / 4F, by = H - 17;
+        for (int i = 0; i < 4; i++) {
+            float bx = 4 + i * (bw + 3);
+            boolean hot = PhoneUI.hover(bx, by, bx + bw, by + 13);
+            c.round(bx, by, bx + bw, by + 13, 2, hot ? 0xFF4A4A50 : 0xFF333336, 2);
+            String l = PhoneUI.fit(c, labels[i], bw - 2);
+            c.text(l, Math.round(bx + (bw - c.width(l)) / 2F), by + 3, i == 3 ? 0xFFE0333F : 0xFFFFFFFF);
+            final int idx = i;
+            c.hit(bx, by, bx + bw, by + 13, p -> {
+                switch (idx) {
+                    case 0 -> editZoom = Math.max(1, editZoom / 1.25F);
+                    case 1 -> {
+                        editZoom = 1;
+                        editX = 0.5F;
+                        editY = 0.5F;
+                    }
+                    case 2 -> editZoom = Math.min(4, editZoom * 1.25F);
+                    default -> {
+                        Theme.removeWallpaper(editing);
+                        editing = null;
+                        PhoneUI.toast("Wallpaper removed");
+                    }
+                }
+            });
+        }
     }
 
     // ------------------------------------------------------------------ page
 
     static void draw(Canvas c) {
         int W = PhoneUI.W, H = PhoneUI.H;
+        if (editing != null) {   // moving a wallpaper picture: the whole screen is the preview
+            editor(c);
+            return;
+        }
         c.fill(0, 0, W, H, Theme.grouped, 0);
         PhoneUI.statusBar(c, Theme.txt);
         String title = switch (sub) {
@@ -67,6 +173,8 @@ final class SettingsApp {
             case CONTROLS -> "Controls";
             case ABOUT -> "About";
             case SCREEN_TIME -> "Screen Time";
+            case SOUND -> "Sound";
+            case POSITION -> "Position";
         };
         if (sub == Sub.ROOT) {
             c.text(PhoneUI.bold(title), 6, 17, Theme.txt, 1);
@@ -91,6 +199,8 @@ final class SettingsApp {
             case CONTROLS -> y = controls(c, y);
             case ABOUT -> y = about(c, y);
             case SCREEN_TIME -> y = screenTime(c, y);
+            case SOUND -> y = sound(c, y);
+            case POSITION -> y = position(c, y);
         }
         c.noClip();
         maxScroll = Math.max(0, y + scroll - (H - 4));
@@ -188,6 +298,16 @@ final class SettingsApp {
         }
         y += h + 8;
 
+        // every minute, ever
+        y = header(c, y, "ALL TIME");
+        ScreenTime.Day all = ScreenTime.allTime();
+        card(c, y, ROW + 6);
+        c.text(PhoneUI.bold(ScreenTime.formatLong(all.total)), 9, y + 5, Theme.txt, 1);
+        String since = "since " + java.time.LocalDate.parse(all.since).format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", java.util.Locale.ENGLISH));
+        since = PhoneUI.fit(c, since, W - 22 - c.width(ScreenTime.formatLong(all.total)) - 4);
+        c.text(since, W - 9 - c.width(since), y + 5, Theme.mut);
+        y += ROW + 6 + 8;
+
         // today's apps, most used first
         y = header(c, y, "MOST USED");
         java.util.List<java.util.Map.Entry<String, Long>> apps = new java.util.ArrayList<>(today == null ? java.util.List.of() : today.apps.entrySet());
@@ -243,7 +363,7 @@ final class SettingsApp {
         y = header(c, y, "DISPLAY");
         card(c, y, ROW * 2 + (ROW + 2) * 2);
         y = value(c, y, "Text Size", PhoneConfig.textScale + "%", false);
-        y = slider(c, y, 50, 100, PhoneConfig.textScale, v -> PhoneConfig.textScale = Math.round(v / 5F) * 5, false);
+        y = slider(c, y, 75, 100, PhoneConfig.textScale, v -> PhoneConfig.textScale = Math.round(v / 5F) * 5, false);
         y = value(c, y, "Size in Hand", PhoneConfig.size + "%", false);
         y = slider(c, y, 50, 150, PhoneConfig.size, v -> PhoneConfig.size = Math.round(v / 5F) * 5, false);
         y += 8;
@@ -293,15 +413,12 @@ final class SettingsApp {
             boolean on = Theme.customWallpaper() && path.equals(PhoneConfig.wallpaperFile);
             if (on) c.round(x0 - 2, y0 - 2, x0 + tw + 2, y0 + th + 2, 2, Theme.accent, 2);
             Images.Tex t = Theme.photo(path);
-            if (t != null) PhotosApp.cropped(c, t, x0, y0, tw, th, -1, 3);
+            if (t != null) Theme.drawPlaced(c, t, x0, y0, tw, th, Theme.crop(path), -1, 3);   // as it's placed
             else c.fill(x0, y0, x0 + tw, y0 + th, Theme.card, 3);
             String name = PhoneUI.fit(c, "Photo " + (k + 1), tw + gap);
             c.text(name, x0 + (tw - c.width(name)) / 2F, y0 + th + 3, on ? Theme.accent : Theme.txt);
             c.hit(x0 - 2, y0 - 2, x0 + tw + 2, y0 + th + 12, p -> Theme.useWallpaper(path));
-            c.rightClick(x0 - 2, y0 - 2, x0 + tw + 2, y0 + th + 12, () -> {
-                Theme.removeWallpaper(path);
-                PhoneUI.toast("Wallpaper removed");
-            });
+            c.rightClick(x0 - 2, y0 - 2, x0 + tw + 2, y0 + th + 12, () -> edit(path));   // move it, or remove it
         }
         // + : add one from Photos
         int i = all.length + photos.size();
@@ -336,10 +453,40 @@ final class SettingsApp {
     }
 
     private static float notifications(Canvas c, float y) {
-        card(c, y, ROW * 3);
+        card(c, y, ROW * 2);
+        y = nav(c, y, null, "Sound", Sfx.noteName(PhoneConfig.notifySound), () -> go(Sub.SOUND), true);
+        y = nav(c, y, null, "Position", Banners.Corner.of(PhoneConfig.bannerCorner).label, () -> go(Sub.POSITION), false) + 8;
+        card(c, y, ROW * 5);
         y = toggle(c, y, "Banners", PhoneConfig.banners, v -> PhoneConfig.banners = v, true);
         y = toggle(c, y, "Message Dot", PhoneConfig.unreadDot, v -> PhoneConfig.unreadDot = v, true);
-        y = toggle(c, y, "Show on HUD", PhoneConfig.hudIcon, v -> PhoneConfig.hudIcon = v, false);
+        y = toggle(c, y, "Show on HUD", PhoneConfig.hudIcon, v -> PhoneConfig.hudIcon = v, true);
+        // the phone icon by names of players with the mod
+        y = toggle(c, y, "Nametag Icon", PhoneConfig.iconNametag, v -> PhoneConfig.iconNametag = v, true);
+        y = toggle(c, y, "Tab List Icon", PhoneConfig.iconTab, v -> PhoneConfig.iconTab = v, false);
+        return y + 6;
+    }
+
+    /** Where notifications show on the game screen (with the phone out they always drop from the top of its screen). */
+    private static float position(Canvas c, float y) {
+        Banners.Corner[] all = Banners.Corner.values();
+        card(c, y, ROW * all.length);
+        for (int i = 0; i < all.length; i++) {
+            Banners.Corner k = all[i];
+            y = check(c, y, k.label, k == Banners.Corner.of(PhoneConfig.bannerCorner), () -> set(() -> PhoneConfig.bannerCorner = k.name()), i < all.length - 1);
+        }
+        return y + 6;
+    }
+
+    /** Every note block sound; tapping one plays it and picks it. */
+    private static float sound(Canvas c, float y) {
+        card(c, y, ROW * Sfx.NOTES.size());
+        for (int i = 0; i < Sfx.NOTES.size(); i++) {
+            String id = Sfx.NOTES.get(i);
+            y = check(c, y, Sfx.noteName(id), id.equals(PhoneConfig.notifySound), () -> {
+                set(() -> PhoneConfig.notifySound = id);
+                Sfx.play("block.note_block." + id, 1.0F, 0.9F);
+            }, i < Sfx.NOTES.size() - 1);
+        }
         return y + 6;
     }
 
@@ -409,9 +556,13 @@ final class SettingsApp {
 
     /** The phone's keys, changed right here: click one, then press the new key (Esc cancels). */
     private static float controls(Canvas c, float y) {
-        card(c, y, ROW * 4);
+        card(c, y, ROW * 2 + 2);
+        y = value(c, y, "SteadyHold", PhoneConfig.steadyHold + "%", false);
+        y = slider(c, y, 0, 100, PhoneConfig.steadyHold, v -> PhoneConfig.steadyHold = v, false) + 8;
+        card(c, y, ROW * 5);
         y = keyRow(c, y, "Hold Phone", Phone.holdKey, true);
         y = keyRow(c, y, "Look Around", Phone.lookKey, true);
+        y = toggle(c, y, "Toggle Look Around", PhoneConfig.lookToggle, v -> PhoneConfig.lookToggle = v, true);
         y = keyRow(c, y, "Landscape", Phone.landscapeKey, true);
         y = keyRow(c, y, "Switch Hand", Phone.handKey, false);
         return y + 6;

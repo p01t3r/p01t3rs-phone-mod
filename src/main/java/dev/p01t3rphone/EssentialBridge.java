@@ -40,7 +40,11 @@ public final class EssentialBridge {
     public static Status status = Status.MISSING;
     public static List<Chat> chats = List.of();
     public static int unreadTotal;
+    /** Chats you've opened, read up to which message: shown as read straight away, even before Essential catches up. */
+    private static final Map<Long, Long> readHere = new java.util.concurrent.ConcurrentHashMap<>();
     public static UUID me;
+    /** Friend requests waiting for you (a dot on Contacts). */
+    static int incomingRequests;
 
     private EssentialBridge() {
     }
@@ -200,10 +204,12 @@ public final class EssentialBridge {
                 }
                 String preview = "";
                 if (last != null) {
-                    String text = text(last);
+                    String raw = text(last), text = MineFinder.clean(raw);
                     Object sender = call(last, "getSender");
                     if (me != null && me.equals(sender)) n = 0;   // you wrote the newest message: nothing unread (Essential can lag)
-                    else if (lastId > 0) Banners.newMessage(id, lastId, sender instanceof UUID s ? s : null, group, text, n);
+                    Long r = readHere.get(id);
+                    if (r != null && lastId <= r) n = 0;   // opened on the phone: read
+                    else if (lastId > 0) Banners.newMessage(id, lastId, sender instanceof UUID s ? s : null, group, raw, n);
                     if (me != null && me.equals(sender)) preview = "You: " + text;
                     else if (group && sender instanceof UUID s) preview = People.name(s) + ": " + text;
                     else preview = text;
@@ -230,6 +236,7 @@ public final class EssentialBridge {
             out.sort(Comparator.comparingLong(Chat::lastId).reversed().thenComparing(c -> c.title().toLowerCase(Locale.ROOT)));
             chats = List.copyOf(out);
             unreadTotal = unread;
+            incomingRequests = relations(Rel.INCOMING).size();
             Banners.primed();
             status = Status.READY;
         } catch (Throwable t) {
@@ -731,6 +738,7 @@ public final class EssentialBridge {
     }
 
     public static void markRead(long channelId, long lastMessageId) {
+        readHere.merge(channelId, lastMessageId, Math::max);
         Object chat = chatManager;
         if (chat == null) return;
         try {

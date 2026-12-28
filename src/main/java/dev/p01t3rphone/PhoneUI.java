@@ -37,7 +37,7 @@ final class PhoneUI {
     /** Settings as currently applied; a slider being dragged only takes effect on release, so the screen doesn't jump under the mouse. */
     static int appliedText = 100, appliedSize = 100;
 
-    enum Page { HOME, LIST, CHAT, SETTINGS, PHOTOS, CALC, NOTES, CALLS, CONTACTS, CAMERA, PAINT, GROUP, SNAKE }
+    enum Page { HOME, LIST, CHAT, SETTINGS, PHOTOS, CALC, NOTES, CALLS, CONTACTS, CAMERA, PAINT, GROUP, SNAKE, TETRIS, FLAPPY, PONG, CROSSY, STORE, MINEFINDER, SPOTIFY, CRAFTMINE, MAPS, COMPASS, HEALTH, SERVER, CLOCK, CHESS, BROWSER, CONNECT4, TICTACTOE }
 
     static final int RED = 0xFFE0333F;
     private static final int MAX_INPUT = 500;
@@ -80,15 +80,15 @@ final class PhoneUI {
     /** Called before each frame: picks the screen size for the text size setting. */
     static void updateSize() {
         if (active == null) {
-            appliedText = Math.max(50, Math.min(100, PhoneConfig.textScale));
+            appliedText = Math.max(75, Math.min(100, PhoneConfig.textScale));
             appliedSize = Math.max(50, Math.min(150, PhoneConfig.size));
         }
-        int shortSide = Math.round(BASE_W * 100F / appliedText);
-        int longSide = Math.round(shortSide * (float) HeldRender.SCREEN_TY / HeldRender.SCREEN_TX);   // the screen is 14 x 22 texels
-        int w = PhoneConfig.landscape ? longSide : shortSide;
+        int shortSide = Math.round(BASE_W * 100F / (appliedText * 0.65F));   // 100% text is what used to be 65%
+        int longSide = Math.round(shortSide * (float) HeldRender.SCREEN_TY / HeldRender.SCREEN_TX);   // the screen is 14 x 24 texels
+        int w = Phone.landscape() ? longSide : shortSide;
         if (w != W) wrapCache.clear();
         W = w;
-        H = PhoneConfig.landscape ? shortSide : longSide;
+        H = Phone.landscape() ? shortSide : longSide;
     }
 
     // ------------------------------------------------------------------ state
@@ -128,8 +128,10 @@ final class PhoneUI {
             return;
         }
         messages = EssentialBridge.messages(chatId);
-        if (visible && !messages.isEmpty()) {
-            long last = messages.get(messages.size() - 1).id();
+        Chat here = chat();
+        long newest = Math.max(messages.isEmpty() ? -1 : messages.get(messages.size() - 1).id(), here == null ? -1 : here.lastId());
+        if (visible && newest > 0) {   // anything arriving while it's open is read too
+            long last = newest;
             if (last != lastMarked) {
                 lastMarked = last;
                 EssentialBridge.markRead(chatId, last);
@@ -158,7 +160,9 @@ final class PhoneUI {
         if (page == Page.CHAT) drafts.put(key(chatId, pendingFriend), input.get());
         if (page == Page.NOTES && p != Page.NOTES) NotesApp.close();
         if (page == Page.PAINT && p != Page.PAINT) PaintApp.close();
-        if (page == Page.SNAKE && p != Page.SNAKE) SnakeApp.quit();
+        if (page == Page.PHOTOS && p != Page.PHOTOS) MarkupEditor.close();
+        if (GameKit.isGame(page) && p != page) GameKit.left(page);
+        if (page == Page.MINEFINDER && p != Page.MINEFINDER) MineFinder.left();
         setFocus(false);
         boolean fromChatToPhotos = page == Page.CHAT && p == Page.PHOTOS;
         boolean backToChat = page == Page.PHOTOS && p == Page.CHAT && (chatId >= 0 || pendingFriend != null);
@@ -181,7 +185,17 @@ final class PhoneUI {
         if (p == Page.PHOTOS) PhotosApp.open(-1);
         if (p == Page.NOTES) NotesApp.reset();
         if (p == Page.PAINT) PaintApp.reset();
-        if (p == Page.SNAKE) SnakeApp.reset();
+        if (GameKit.isGame(p)) GameKit.opened(p);
+        if (p == Page.STORE) AppStore.reset();
+        if (p == Page.SPOTIFY) SpotifyApp.reset();
+        if (p == Page.MAPS) MapsApp.reset();
+        if (p == Page.COMPASS) CompassApp.reset();
+        if (p == Page.HEALTH) HealthApp.reset();
+        if (p == Page.SERVER) ServerApp.reset();
+        if (p == Page.CLOCK) ClockApp.reset();
+        if (p == Page.CHESS) ChessApp.reset();
+        if (p == Page.BROWSER) BrowserApp.reset();
+        if (p == Page.MINEFINDER) MineFinder.reset();
         if (p == Page.CALLS) CallsApp.reset();
         if (p == Page.CONTACTS) ContactsApp.reset();
     }
@@ -198,6 +212,7 @@ final class PhoneUI {
         selected = replyTo = editing = null;
         messages = chatId >= 0 ? EssentialBridge.messages(chatId) : List.of();
         if (chatId >= 0 && messages.size() < 20) EssentialBridge.requestRecent(chatId);
+        if (chatId >= 0 && c.lastId() > 0) EssentialBridge.markRead(chatId, c.lastId());   // opening a chat reads it
         focus(input);   // ready to type straight away
     }
 
@@ -242,12 +257,95 @@ final class PhoneUI {
 
     // ------------------------------------------------------------------ drawing
 
+    // going home or unlocking: the old screen slides up and away, uncovering the new one
+    private static long slideAt;
+    private static Page slideFrom;
+    private static boolean slideLock;
+    private static final float SLIDE_MS = 260;
+
+    // opening an app from the home screen: it grows out of its icon
+    private static long growAt;
+    private static float growX, growY, growSize;
+    private static final float GROW_MS = 230;
+
+    /** The app being opened was tapped at this icon (its top left and size). */
+    static void growFrom(float x, float y, float size) {
+        growAt = Util.getMillis();
+        growX = x;
+        growY = y;
+        growSize = size;
+    }
+
+    /** Start the slide: {@code from} (or the lock screen) moves up off the screen. */
+    static void slideAway(Page from, boolean lockScreen) {
+        slideAt = Util.getMillis();
+        slideFrom = from;
+        slideLock = lockScreen;
+    }
+
     static void draw(Canvas c) {
         Theme.update();
         if (active != null && !Float.isNaN(rawX)) active.move(new float[]{rawX, rawY});
+        float slide = slideAt == 0 ? 1 : (Util.getMillis() - slideAt) / SLIDE_MS;
+        boolean sliding = slide < 1 && VoiceBridge.incoming == null && !LockScreen.locked;
+        float off = sliding ? H * (1 - (float) Math.pow(1 - slide, 3)) : 0;   // quick, slowing at the end
+        if (!sliding) slideAt = 0;
+        if (sliding) c.outerClip(H - off, H);   // the new screen: only what's been uncovered
         if (VoiceBridge.incoming != null) CallsApp.draw(c);   // a call rings over any app, and over the lock screen
         else if (LockScreen.locked) LockScreen.draw(c);
-        else switch (page) {
+        else {
+            float grow = growAt == 0 ? 1 : (Util.getMillis() - growAt) / GROW_MS;
+            if (grow < 1 && page != Page.HOME && !sliding) {
+                // the home screen's wallpaper behind; the app from its icon's size and place to the whole screen
+                Theme.paintWallpaper(c, W, H, false);
+                float e = 1 - (float) Math.pow(1 - grow, 3);
+                float s = growSize / W + (1 - growSize / W) * e;
+                float x = growX * (1 - e), y = growY * (1 - e);
+                Canvas app = c.scaled(x, y, s);
+                drawPage(app, page);
+                app.flush();
+            } else {
+                growAt = 0;
+                drawPage(c, page);
+            }
+        }
+        if (sliding) {   // the old one, moved up by how far it's gone (its taps don't count)
+            Canvas old = c.shifted(-off, off, H);
+            if (slideLock) LockScreen.draw(old);
+            else drawPage(old, slideFrom);
+            old.flush();
+            c.outerClip(0, H);
+        }
+        if (VoiceBridge.incoming == null && !LockScreen.locked) {   // over every app
+            Canvas cc = c.overlay(1);
+            ControlCentre.draw(cc);
+            cc.flush();
+        }
+        Canvas note = c.overlay(2);   // notifications drop down from the top of the screen, over everything
+        Banners.drawOnPhone(note);
+        note.flush();
+        if (onHomeButton(rawX, rawY)) {   // light up the home button under the screen
+            float[] b = homeButton();
+            c.fillAnywhere(b[0], b[1], b[2], b[3], 0xFFB4B4B4, 1);
+        }
+        // the side buttons lit under the mouse (the silent switch's red is on the phone's own texture, phone_hand_silenced)
+        Side hot = sideButtonAt(rawX, rawY);
+        if (hot != null) {
+            float[] b = switch (hot) {   // just the part that sticks out
+                case SILENT -> texels(6, 5, 7, 6);
+                case VOLUME_UP -> texels(6, 7, 7, 10);
+                case VOLUME_DOWN -> texels(6, 11, 7, 14);
+                case LOCK -> texels(25, 8, 26, 13);
+            };
+            c.fillAnywhere(Math.min(b[0], b[2]), Math.min(b[1], b[3]), Math.max(b[0], b[2]), Math.max(b[1], b[3]),
+                    hot == Side.SILENT && PhoneConfig.silent ? 0xFFA0303A : 0xFFB4B4B4, 2);
+        }
+        hits = List.copyOf(c.hits);
+        rightHits = List.copyOf(c.rightHits);
+    }
+
+    private static void drawPage(Canvas c, Page p) {
+        switch (p) {
             case HOME -> HomeScreen.draw(c);
             case LIST -> drawList(c);
             case CHAT -> drawChat(c);
@@ -261,15 +359,25 @@ final class PhoneUI {
             case PAINT -> PaintApp.draw(c);
             case GROUP -> GroupChat.draw(c);
             case SNAKE -> SnakeApp.draw(c);
+            case TETRIS -> TetrisApp.draw(c);
+            case FLAPPY -> FlappyApp.draw(c);
+            case PONG -> PongApp.draw(c);
+            case CROSSY -> CrossyApp.draw(c);
+            case STORE -> AppStore.draw(c);
+            case MINEFINDER -> MineFinder.draw(c);
+            case SPOTIFY -> SpotifyApp.draw(c);
+            case CRAFTMINE -> CraftMineApp.draw(c);
+            case MAPS -> MapsApp.draw(c);
+            case COMPASS -> CompassApp.draw(c);
+            case HEALTH -> HealthApp.draw(c);
+            case SERVER -> ServerApp.draw(c);
+            case CLOCK -> ClockApp.draw(c);
+            case CHESS -> ChessApp.draw(c);
+            case BROWSER -> BrowserApp.draw(c);
+            case CONNECT4 -> Connect4App.draw(c);
+            case TICTACTOE -> TicTacToeApp.draw(c);
         }
-        drawToast(c);
-        if (!LockScreen.locked) c.hit(0, 0, W, STATUS_H, p -> LockScreen.lock());   // the status bar locks the phone
-        if (onHomeButton(rawX, rawY)) {   // light up the home button under the screen
-            float[] b = homeButton();
-            c.fillAnywhere(b[0], b[1], b[2], b[3], 0xFFB4B4B4, 1);
-        }
-        hits = List.copyOf(c.hits);
-        rightHits = List.copyOf(c.rightHits);
+        if (GameKit.isGame(p) && p == page) GameKit.afterDraw(c);   // a game's banner shrinking away
     }
 
     /** A search box from y to y+13 across the screen, with a line under it at y+15. */
@@ -307,21 +415,18 @@ final class PhoneUI {
         c.tinted(Tex.BATTERY, W - 21, 3, 16, 8, color, 3);   // signal and battery
     }
 
-    private static String toast;
-    private static long toastAt;
-
-    /** A short message floating at the bottom of the screen for two seconds. */
+    /** What the phone says after you do something ("Copied"...): a notification from the app you're in. */
     static void toast(String text) {
-        toast = text;
-        toastAt = Util.getMillis();
+        Banners.feedback(HomeScreen.icon(appId()), ScreenTime.app(), text);
     }
 
-    private static void drawToast(Canvas c) {
-        if (toast == null || Util.getMillis() - toastAt > 2000) return;
-        String t = fit(c, toast, W - 16);
-        float w = c.width(t) + 10, x0 = (W - w) / 2, y0 = H - 30;
-        c.round(x0, y0, x0 + w, y0 + 13, 2, 0xFF2C2C30, 7);
-        c.text(t, x0 + 5, y0 + 3, 0xFFFFFFFF);
+    /** The home screen id of the app on the screen (its icon). */
+    private static String appId() {
+        if (LockScreen.locked || page == Page.HOME) return "settings";
+        return switch (page) {
+            case LIST, CHAT, GROUP -> "chat";
+            default -> page.name().toLowerCase(java.util.Locale.ROOT);
+        };
     }
 
     static boolean onHomeButton(float x, float y) {
@@ -330,12 +435,58 @@ final class PhoneUI {
     }
 
     /**
-     * Where the home button is, in screen pixels (x0, y0, x1, y1): phone_hand.png texels x 14..17, y 27..28, under
-     * the screen (texels x 9..22, y 4..25). Sideways it's to the right of the screen.
+     * Where the home button is, in screen pixels (x0, y0, x1, y1): phone_hand.png texels x 14..17, y 28..29, under
+     * the screen (texels x 9..22, y 3..26). Sideways it's to the right of the screen.
      */
+    /** A spot on phone_hand.png (texels x0..x1, y0..y1) in screen pixels, like the home button. */
+    static float[] texels(float x0, float y0, float x1, float y1) {
+        float tx = HeldRender.SCREEN_TX, ty = HeldRender.SCREEN_TY;
+        float a0 = (x0 - HeldRender.SCREEN_LEFT) / tx, a1 = (x1 - HeldRender.SCREEN_LEFT) / tx;
+        float b0 = (y0 - HeldRender.SCREEN_TOP) / ty, b1 = (y1 - HeldRender.SCREEN_TOP) / ty;
+        // sideways the phone's bottom is on the right, so its left edge is at the bottom
+        return Phone.landscape() ? new float[]{b0 * W, (1 - a1) * H, b1 * W, (1 - a0) * H} : new float[]{a0 * W, b0 * H, a1 * W, b1 * H};
+    }
+
+    /** The side buttons: left top (notifications on/off), left middle and bottom (volume, for later), right (lock). */
+    enum Side { SILENT, VOLUME_UP, VOLUME_DOWN, LOCK }
+
+    private static float[] sideButton(Side s) {
+        return switch (s) {   // phone_hand.png: 1 texel wide, the left ones at x 6, the right one at x 25
+            case SILENT -> texels(5.5F, 4.5F, 7, 6.5F);   // phone_hand.png: left x 6 at y 5 (silent), 7..9 (up), 11..13 (down)
+            case VOLUME_UP -> texels(5.5F, 6.5F, 7, 10.5F);
+            case VOLUME_DOWN -> texels(5.5F, 10.5F, 7, 14.5F);
+            case LOCK -> texels(25, 7.5F, 26.5F, 13.5F);   // right x 25 at y 8..12
+        };
+    }
+
+    /** The side button at (x, y) in screen pixels, or null. */
+    static Side sideButtonAt(float x, float y) {
+        if (Float.isNaN(x)) return null;
+        for (Side s : Side.values()) {
+            float[] b = sideButton(s);
+            if (x >= Math.min(b[0], b[2]) && x < Math.max(b[0], b[2]) && y >= Math.min(b[1], b[3]) && y < Math.max(b[1], b[3])) return s;
+        }
+        return null;
+    }
+
+    static void pressSide(Side s) {
+        clickSound();
+        switch (s) {
+            case SILENT -> {   // notifications on / off (the button turns maroon while they're off)
+                PhoneConfig.silent = !PhoneConfig.silent;
+                PhoneConfig.save();
+                Banners.system(Tex.NOTIFICATION, "Silent Mode", PhoneConfig.silent ? "On" : "Off");   // the phone's switch, not the app on screen
+            }
+            case LOCK -> {
+                if (!LockScreen.locked) LockScreen.lock();
+            }
+            case VOLUME_UP -> ControlCentre.volumeStep(1);
+            case VOLUME_DOWN -> ControlCentre.volumeStep(-1);
+        }
+    }
+
     static float[] homeButton() {
-        float a0 = (14 - 9) / 14F, a1 = (18 - 9) / 14F, b0 = (27 - 4) / 22F, b1 = (29 - 4) / 22F;
-        return PhoneConfig.landscape ? new float[]{b0 * W, a0 * H, b1 * W, a1 * H} : new float[]{a0 * W, b0 * H, a1 * W, b1 * H};
+        return texels(14, 28, 18, 30);
     }
 
     static void home() {
@@ -345,7 +496,12 @@ final class PhoneUI {
             return;
         }
         setFocus(false);
-        if (page == Page.HOME) HomeScreen.back();   // home button leaves edit mode
+        if (ControlCentre.isOpen()) {   // the home button puts Control Centre away first
+            ControlCentre.close();
+            return;
+        }
+        if (page == Page.HOME && !HomeScreen.back()) HomeScreen.firstPage();   // home button: leaves edit mode, or back to the first page
+        else slideAway(page, false);   // the app slides up, uncovering the home screen
         open(Page.HOME);
     }
 
@@ -366,7 +522,7 @@ final class PhoneUI {
         List<String> cached = wrapCache.get(k);
         if (cached != null) return cached;
         List<String> lines = new ArrayList<>();
-        for (FormattedText ft : Minecraft.getInstance().font.getSplitter().splitLines(text, width, Style.EMPTY)) lines.add(ft.getString());
+        for (FormattedText ft : Minecraft.getInstance().font.getSplitter().splitLines(text, width, Style.EMPTY)) lines.add(Platform.P.plain(ft));
         if (lines.isEmpty()) lines.add("");
         if (wrapCache.size() > 2000) wrapCache.clear();
         wrapCache.put(k, lines);
@@ -383,8 +539,7 @@ final class PhoneUI {
 
     /** Minecraft's button click, for opening apps and the home button. */
     static void clickSound() {
-        Minecraft.getInstance().getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(
-                net.minecraft.sounds.SoundEvents.UI_BUTTON_CLICK, 1.0F));
+        Sfx.play("ui.button.click", 1.0F, 0.25F);   // the game's own button volume
     }
 
     // ---- chat list
@@ -491,23 +646,38 @@ final class PhoneUI {
 
         // messages, laid out from the bottom up
         int textW = W - 26;
-        record Block(Msg m, List<String> lines, String label, float h, String under, String quote) {
+        record Block(Msg m, List<String> lines, String label, float h, String under, String quote, String status, MineFinder.Tag mf) {
         }
         List<Block> blocks = new ArrayList<>(messages.size());
         float total = 0;
         for (int i = 0; i < messages.size(); i++) {
             Msg m = messages.get(i);
+            MineFinder.Tag mf = MineFinder.parse(m.text());
+            if (mf != null) {   // MineFinder: a short status line, or a request bubble with buttons
+                String st = MineFinder.statusLine(m, mf);
+                if (st != null) {
+                    if (!st.isEmpty()) {
+                        blocks.add(new Block(m, List.of(), null, 13, null, null, st, mf));
+                        total += 13;
+                    }
+                    continue;
+                }
+                List<String> lines = wrap(MineFinder.requestText(m), textW);
+                float h = lines.size() * 9 + 5 + 3 + (MineFinder.requestButtons(mf) != null ? 16 : 0);
+                blocks.add(new Block(m, lines, null, h, null, null, null, mf));
+                total += h;
+                continue;
+            }
             String label = null;
             if (ch != null && ch.group() && !m.mine() && (i == 0 || !Objects.equals(messages.get(i - 1).sender(), m.sender()))) {
                 label = People.name(m.sender());
             }
             List<String> lines = m.media().isEmpty() ? wrap(m.text().isEmpty() ? " " : m.text(), textW) : List.of();
             float body = m.media().isEmpty() ? lines.size() * 9 + 5 : picturesHeight(m);
-            boolean delivered = m.mine() && i == messages.size() - 1;   // "Delivered" under my newest message
-            String under = m.edited() && delivered ? "Edited · Delivered" : m.edited() ? "Edited" : delivered ? "Delivered" : null;
+            String under = m.edited() ? "Edited" : null;
             String quote = m.replyTo() >= 0 ? quoteOf(m.replyTo()) : null;
             float h = body + (label != null ? 10 : 0) + (quote != null ? 10 : 0) + 3 + (under != null ? 11 : 0);
-            blocks.add(new Block(m, lines, label, h, under, quote));
+            blocks.add(new Block(m, lines, label, h, under, quote, null, null));
             total += h;
         }
         float view = msgBottom - msgTop;
@@ -528,13 +698,40 @@ final class PhoneUI {
             Block b = blocks.get(i);
             float top = bottom - b.h + 3;
             if (bottom < msgTop) break;
-            if (top < msgBottom) {
+            if (top < msgBottom && b.status != null) {   // MineFinder status line
+                String st = fit(c, b.status, W - 10);
+                c.text(st, (W - c.width(st)) / 2F, top + 1, Theme.mut);
+            } else if (top < msgBottom && b.mf != null) {   // MineFinder request: bubble, then Accept / Decline / Open
+                int bw = 0;
+                for (String l : b.lines) bw = Math.max(bw, c.width(l));
+                bw += 8;
+                float bh = b.lines.size() * 9 + 5, y = top;
+                float x0 = b.m.mine() ? W - 4 - bw : 4;
+                c.tinted(Tex.BUBBLE, x0, y, bw, bh, b.m.mine() ? Theme.bubble : Theme.card, 1);
+                int ink = b.m.mine() ? Theme.onAccent : Theme.txt;
+                for (int l = 0; l < b.lines.size(); l++) c.text(b.lines.get(l), x0 + 4, y + 3 + l * 9, ink);
+                String[] btns = MineFinder.requestButtons(b.mf);
+                if (btns != null) {
+                    float by = y + bh + 2, bx = b.m.mine() ? W - 4 : 4;
+                    for (int k = 0; k < btns.length; k++) {
+                        String l = btns[k];
+                        float w = c.width(l) + 10;
+                        float x = b.m.mine() ? bx - w : bx;
+                        boolean primary = k == 0, hot = hover(x, by, x + w, by + 12);
+                        c.round(x, by, x + w, by + 12, 2, primary ? (hot ? Theme.dark(Theme.accent) : Theme.accent) : hot ? Theme.hover : Theme.card, 2);
+                        c.text(l, x + 5, by + 2, primary ? 0xFFFFFFFF : Theme.txt);
+                        String id = b.mf.id();
+                        c.hit(x, by, x + w, by + 12, p -> MineFinder.button(id, l));
+                        bx = b.m.mine() ? x - 3 : x + w + 3;
+                    }
+                }
+            } else if (top < msgBottom) {
                 float y = top;
                 if (b.label != null) {
                     c.text(fit(c, b.label, W - 10), 5, y, Theme.mut);
                     y += 10;
                 }
-                if (b.under != null) {   // "Edited" / "Delivered", 1px under the bubble or picture frame
+                if (b.under != null) {   // "Edited", 1px under the bubble or picture frame
                     c.text(b.under, b.m.mine() ? W - 4 - c.width(b.under) : 4, bottom - 9, Theme.mut);
                 }
                 if (b.quote != null) {   // the message this one replies to
@@ -564,9 +761,15 @@ final class PhoneUI {
                 c.tinted(Tex.BUBBLE, x0, y, bw, bh, bubble, 1);   // the bubble texture stretched to fit
                 if (b.m.equals(selected)) c.outline(x0 - 1, y - 1, x0 + bw + 1, y + bh + 1, Theme.accent, 2);
                 int ink = b.m.mine() ? Theme.onAccent : Theme.txt;
-                for (int l = 0; l < b.lines.size(); l++) c.text(b.lines.get(l), x0 + 4, y + 3 + l * 9, ink);
+                List<int[]> links = Links.find(b.m.text());
+                if (links.isEmpty()) for (int l = 0; l < b.lines.size(); l++) c.text(b.lines.get(l), x0 + 4, y + 3 + l * 9, ink);
+                else {   // web links underlined; tap one to open it in Browser
+                    int[] starts = Links.starts(b.m.text(), b.lines);
+                    int link = b.m.mine() ? Theme.onAccent : Theme.accent;
+                    for (int l = 0; l < b.lines.size(); l++) Links.line(c, b.lines.get(l), starts[l], links, x0 + 4, y + 3 + l * 9, ink, link);
+                }
                 hits.add(new BubbleHit(x0, y, x0 + bw, y + bh, b.m));
-                holdToSelect(c, x0, y, x0 + bw, y + bh, b.m);
+                holdToSelect(c, x0, y, x0 + bw, y + bh, b.m, links.isEmpty() ? null : b.lines);
             }
             bottom = top - 3;
         }
@@ -622,9 +825,8 @@ final class PhoneUI {
         // send: a round button with an up arrow, dimmed while there's nothing to send
         boolean canSend = !input.get().isBlank();
         boolean sh = canSend && hover(W - 15, inY0, W - 2, inY1);
-        // send: your 8x8 button, the circle in the accent colour (grey while there's nothing to send)
-        c.tinted(Tex.SEND_CIRCLE, W - 12, inY0 + 3, 8, 8, canSend ? (sh ? Theme.dark(Theme.accent) : Theme.accent) : 0xFF7A7A7A, 2);
-        c.image(Tex.SEND, W - 12, inY0 + 3, 8, 8, 3);
+        // send: your 8x8 button as drawn (a little darker under the mouse, dimmed while there's nothing to send)
+        c.tinted(Tex.SEND, W - 12, inY0 + 3, 8, 8, canSend ? (sh ? 0xFFD0D0D0 : 0xFFFFFFFF) : 0xFF8A8A8A, 3);
         c.gesture(W - 16, inY0 - 1, W, inY1 + 1, new Canvas.Gesture() {
             @Override
             public void press(float[] p) {
@@ -664,6 +866,11 @@ final class PhoneUI {
 
     /** Hold a message (about half a second, without moving) to get its actions, like a real phone. */
     private static void holdToSelect(Canvas c, float x0, float y0, float x1, float y1, Msg m) {
+        holdToSelect(c, x0, y0, x1, y1, m, null);
+    }
+
+    /** {@code lines}: the message's wrapped text when it has links (a quick tap on one opens it). */
+    private static void holdToSelect(Canvas c, float x0, float y0, float x1, float y1, Msg m, List<String> lines) {
         c.gesture(x0, y0, x1, y1, new Canvas.Gesture() {
             long at;
             float px, py;
@@ -688,6 +895,13 @@ final class PhoneUI {
 
             @Override
             public void release(float[] p) {
+                if (!fired && lines != null && p != null && !moved) {   // a quick tap on a link opens it
+                    String url = Links.at(m.text(), lines, Links.find(m.text()), x0 + 4, y0 + 3, p[0], p[1]);
+                    if (url != null) {
+                        BrowserApp.openLink(url);
+                        return;
+                    }
+                }
                 if (!fired && !m.media().isEmpty() && p != null && !moved) {   // a quick tap on a picture opens it
                     float yy = y0;
                     for (String id : m.media()) {
@@ -822,7 +1036,8 @@ final class PhoneUI {
             for (int i = rightHits.size() - 1; i >= 0; i--) {
                 Canvas.Hit h = rightHits.get(i);
                 if (!h.contains(x, y)) continue;
-                h.gesture().press(new float[]{x, y});
+                active = h.gesture();   // so it can be dragged too
+                active.press(new float[]{x, y});
                 saveIfChanged();
                 break;
             }
@@ -875,6 +1090,15 @@ final class PhoneUI {
             case CALLS -> CallsApp.scroll(amount);
             case CONTACTS -> ContactsApp.scroll(amount);
             case GROUP -> GroupChat.scroll(amount);
+            case STORE -> AppStore.scroll(amount);
+            case MINEFINDER -> MineFinder.scroll(amount);
+            case CRAFTMINE -> CraftMineApp.scroll(amount);
+            case CAMERA -> CameraApp.scroll(amount);
+            case MAPS -> MapsApp.scroll(amount);
+            case SERVER -> ServerApp.scroll(amount);
+            case CLOCK -> ClockApp.scroll(amount);
+            case PAINT -> PaintApp.scroll(amount);
+            case BROWSER -> BrowserApp.scroll(amount);
             default -> {
             }
         }
@@ -882,12 +1106,14 @@ final class PhoneUI {
 
     /** A key while a text box is focused. */
     static void key(KeyEvent e) {
-        if (field == SnakeApp.KEYS) SnakeApp.key(e);   // the game has the keyboard
+        if (field == GameKit.KEYS) GameKit.key(e);   // the open game has the keyboard
+        else if (field == BrowserApp.KEYS) BrowserApp.key(e);   // the web page has it
         else if (field != null) field.key(e);
     }
 
     static void typed(int codepoint) {
-        if (field != null && field != SnakeApp.KEYS) field.typed(codepoint);
+        if (field == BrowserApp.KEYS) BrowserApp.typed(codepoint);
+        else if (field != null && field != GameKit.KEYS) field.typed(codepoint);
     }
 
     static void send() {

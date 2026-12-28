@@ -53,11 +53,17 @@ final class Canvas {
     private final Map<Identifier, List<Quad>> quads = new LinkedHashMap<>();
     private float clipTop, clipBottom;
     private final float bright = Math.max(0.3F, Math.min(1F, PhoneConfig.brightness / 100F));
-    final List<Hit> hits = new ArrayList<>();
+    final List<Hit> hits;
     /** Right-click spots, as {@link #hits} but only a click. */
-    final List<Hit> rightHits = new ArrayList<>();
+    final List<Hit> rightHits;
 
     Canvas(PoseStack pose, SubmitNodeCollector out, int w, int h) {
+        this(pose, out, w, h, new ArrayList<>(), new ArrayList<>());
+    }
+
+    private Canvas(PoseStack pose, SubmitNodeCollector out, int w, int h, List<Hit> hits, List<Hit> rightHits) {
+        this.hits = hits;
+        this.rightHits = rightHits;
         this.pose = pose;
         this.out = out;
         this.w = w;
@@ -65,14 +71,65 @@ final class Canvas {
         noClip();
     }
 
+    /** The furthest any clip reaches (the part of the screen this canvas may draw on at all). */
+    private float outerTop = 0, outerBottom = Float.NaN;
+
     void clip(float top, float bottom) {
-        clipTop = Math.max(0, top);
-        clipBottom = Math.min(h, bottom);
+        clipTop = Math.max(outerTop, top);
+        clipBottom = Math.min(Float.isNaN(outerBottom) ? h : outerBottom, bottom);
     }
 
     void noClip() {
-        clipTop = 0;
-        clipBottom = h;
+        clipTop = outerTop;
+        clipBottom = Float.isNaN(outerBottom) ? h : outerBottom;
+    }
+
+    /** Limits all drawing to rows top..bottom (for one screen sliding over another). */
+    void outerClip(float top, float bottom) {
+        outerTop = Math.max(0, top);
+        outerBottom = Math.min(h, bottom);
+        noClip();
+    }
+
+    /**
+     * Another canvas in front of everything on this one, its text included (text sits in front of every layer
+     * of its own canvas, so an overlay drawn with layers on the same canvas would have the app's words showing
+     * through it). Its taps go in with this canvas's, on top. {@code depth}: higher is further in front. Call
+     * flush() when done.
+     */
+    Canvas overlay(int depth) {
+        PoseStack p = new PoseStack();
+        p.last().set(pose.last());
+        p.translate(0, 0, -0.2F * depth);
+        return new Canvas(p, out, w, h, hits, rightHits);
+    }
+
+    /** Another canvas drawn shrunk to {@code scale} with its top left at (x, y), a hair in front (an app opening). */
+    Canvas scaled(float x, float y, float scale) {
+        PoseStack p = new PoseStack();
+        p.last().set(pose.last());
+        p.translate(x, y, -0.005F);
+        p.scale(scale, scale, 1);
+        return new Canvas(p, out, w, h);
+    }
+
+    /** Another canvas whose (0, 0) is at x, y, turned {@code degrees} clockwise (call flush() when done). */
+    Canvas rotated(float x, float y, float degrees) {
+        PoseStack p = new PoseStack();
+        p.last().set(pose.last());
+        p.translate(x, y, -0.005F);
+        p.rotateDegrees(com.mojang.math.Axis.ZP, degrees);
+        return new Canvas(p, out, w, h);
+    }
+
+    /** Another canvas on the same screen, drawn {@code dy} lower, limited to its own rows top..bottom. */
+    Canvas shifted(float dy, float top, float bottom) {
+        PoseStack p = new PoseStack();
+        p.last().set(pose.last());
+        p.translate(0, dy, -0.005F);   // and a hair in front
+        Canvas c = new Canvas(p, out, w, h);
+        c.outerClip(top, bottom);
+        return c;
     }
 
     // ------------------------------------------------------------------ shapes
@@ -252,6 +309,11 @@ final class Canvas {
 
     /** The low-res unread dot: a 5x5 pixel circle. */
     /** A right-click on this box. */
+    /** A right-button press that can be dragged (like {@link #gesture} for the left button). */
+    void rightGesture(float x0, float y0, float x1, float y1, Gesture g) {
+        rightHits.add(new Hit(x0, y0, x1, y1, g));
+    }
+
     void rightClick(float x0, float y0, float x1, float y1, Runnable action) {
         rightHits.add(new Hit(x0, y0, x1, y1, new Gesture() {
             @Override
@@ -348,12 +410,21 @@ final class Canvas {
         return font.width(s);
     }
 
+    int width(FormattedCharSequence s) {
+        return font.width(s);
+    }
+
     void text(String s, float x, float y, int argb) {
         text(Component.literal(s).getVisualOrderText(), x, y, argb, 1);
     }
 
     /** Text at a whole-pixel scale; lines cut by the clip area are skipped rather than sliced. */
     void text(FormattedCharSequence s, float x, float y, int argb, float scale) {
+        text(s, x, y, argb, scale, false);
+    }
+
+    /** As above, with the font's own drop shadow (drawn properly behind it, a text pixel down and right). */
+    void text(FormattedCharSequence s, float x, float y, int argb, float scale, boolean shadow) {
         x = snap(x);
         y = snap(y);
         if (y < clipTop - 0.01F || y + 8 * scale > clipBottom + 0.01F) return;
@@ -361,7 +432,7 @@ final class Canvas {
         pose.translate(x, y, -0.03F);
         pose.scale(scale, scale, -1.0F);
         pose.translate(0.0F, 0.0F, 0.1F);
-        out.order(1).submitText(pose, 0.0F, 0.0F, s, false, Font.DisplayMode.NORMAL, LIGHT, dim(argb), 0, 0);
+        out.order(1).submitText(pose, 0.0F, 0.0F, s, shadow, Font.DisplayMode.NORMAL, LIGHT, dim(argb), 0, 0);
         pose.popPose();
     }
 

@@ -16,8 +16,7 @@ import net.minecraft.util.Util;
 final class SnakeApp {
     static final int N = 16;
     private static final long STEP_MS = 140;
-    /** Holds the keyboard for the game (never typed into). */
-    static final TextField KEYS = new TextField(false, 1);
+    static final TextField KEYS = GameKit.KEYS;
 
     private enum State { READY, PLAYING, OVER }
 
@@ -120,8 +119,7 @@ final class SnakeApp {
         if (eat) {
             score++;
             apple();
-            Minecraft.getInstance().getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(
-                    net.minecraft.sounds.SoundEvents.UI_BUTTON_CLICK.value(), 1.9F, 0.35F));
+            Sfx.play("ui.button.click", 1.9F, 0.35F);
         } else {
             body.removeLast();
         }
@@ -130,10 +128,7 @@ final class SnakeApp {
 
     private static void over() {
         state = State.OVER;
-        if (score > PhoneConfig.snakeBest) {
-            PhoneConfig.snakeBest = score;
-            PhoneConfig.save();
-        }
+        GameKit.record("snake", score);
         changes++;
     }
 
@@ -153,7 +148,7 @@ final class SnakeApp {
         c.fill(0, 0, W, H, Theme.bg, 0);
         PhoneUI.statusBar(c, Theme.txt);
         c.text(PhoneUI.bold("Snake"), 6, 17, Theme.txt, 1);   // an app: the home button leaves it
-        String sc = score + "  Best " + PhoneConfig.snakeBest;
+        String sc = score + "  Best " + GameKit.best("snake");
         c.text(sc, W - 5 - c.width(sc), 18, Theme.mut);
         c.fill(0, 30, W, 31, Theme.line, 1);
 
@@ -164,10 +159,7 @@ final class SnakeApp {
         float bx = land ? 4 + Math.round((room - side) / 2F) : Math.round((W - side) / 2F), by = 34 + Math.round((room - side) / 2F);
         c.image(board(), bx, by, side, side, 2);
         if (state != State.PLAYING) {
-            String a = state == State.READY ? "Tap to play" : "Game over", b = state == State.READY ? "Arrows / WASD" : "Score " + score;
-            c.round(bx + side / 2 - 36, by + side / 2 - 12, bx + side / 2 + 36, by + side / 2 + 12, 2, 0xCC000000, 4);
-            c.text(a, Math.round(bx + (side - c.width(a)) / 2), Math.round(by + side / 2 - 10), 0xFFFFFFFF);
-            c.text(b, Math.round(bx + (side - c.width(b)) / 2), Math.round(by + side / 2 + 1), 0xFFB4B4BA);
+            GameKit.overlay(c, bx, by, side, side, state == State.READY ? "Tap to play" : "Game over", state == State.READY ? "Arrows / WASD" : "Score " + score);
         }
         // the board: tap to start, drag to steer; either way the keyboard is the game's again
         c.gesture(bx, by, bx + side, by + side, new Canvas.Gesture() {
@@ -239,17 +231,12 @@ final class SnakeApp {
     // ------------------------------------------------------------------ the board as a 16x16 texture
 
     private static final Identifier BOARD_ID = Identifier.fromNamespaceAndPath("p01t3rphone", "snake_board");
-    private static net.minecraft.client.renderer.texture.DynamicTexture boardTex;
+    private static Platform.Dyn boardTex;
 
     private static Identifier board() {
         if (boardTex == null) {
             var img = new com.mojang.blaze3d.platform.NativeImage(N, N, false);
-            boardTex = new net.minecraft.client.renderer.texture.DynamicTexture(() -> "p01t3rphone snake", img) {
-                {
-                    sampler = com.mojang.blaze3d.systems.RenderSystem.getSamplerCache().getClampToEdge(com.mojang.renderpearl.api.textures.FilterMode.NEAREST);
-                }
-            };
-            Minecraft.getInstance().getTextureManager().register(BOARD_ID, boardTex);
+            boardTex = Platform.P.dynamic(BOARD_ID, "p01t3rphone snake", img, Platform.Filter.NEAREST);
             uploaded = -1;
         }
         if (uploaded != changes) {

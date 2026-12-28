@@ -10,7 +10,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.MouseHandler;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.input.KeyEvent;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -32,6 +31,7 @@ public final class Phone implements ClientModInitializer {
     static float anim, prevAnim;
     private static boolean inWorld;
     private static boolean lookGrab;              // we grabbed the mouse for looking around
+    private static boolean lookOn;                // Look Around switched on (when it's a toggle)
     private static double savedX, savedY;          // cursor position to put back after looking around
     private static int refreshTimer;
     private static boolean putAwayNextTick;
@@ -48,6 +48,29 @@ public final class Phone implements ClientModInitializer {
         ClientTickEvents.START_CLIENT_TICK.register(Phone::startTick);
         ClientTickEvents.END_CLIENT_TICK.register(Phone::endTick);
         VoiceBridge.init();
+        // MineFinder's clickable chat lines
+        net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback.EVENT.register((d, ctx) -> d.register(
+                net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal("minefinder")
+                        .then(net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal("accept")
+                                .then(net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument("id", com.mojang.brigadier.arguments.StringArgumentType.word())
+                                        .executes(c -> mineFinder(com.mojang.brigadier.arguments.StringArgumentType.getString(c, "id"), true))))
+                        .then(net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal("open")
+                                .then(net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument("id", com.mojang.brigadier.arguments.StringArgumentType.word())
+                                        .executes(c -> mineFinder(com.mojang.brigadier.arguments.StringArgumentType.getString(c, "id"), false))))));
+    }
+
+    private static int mineFinder(String id, boolean accept) {
+        Minecraft.getInstance().execute(() -> MineFinder.fromChat(id, accept));   // after the chat screen is done with the click
+        return 1;
+    }
+
+    /** Take the phone out (closing chat or a menu) and open an app. */
+    static void show(PhoneUI.Page p) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null) return;
+        if (mc.gui.screen() != null) mc.gui.setScreen(null);
+        if (!held && mc.player.isAlive() && !mc.player.isSpectator()) takeOut(mc);
+        if (PhoneUI.page != p) PhoneUI.open(p);
     }
 
     // ------------------------------------------------------------------ holding
@@ -59,15 +82,27 @@ public final class Phone implements ClientModInitializer {
         mc.options.keyUse.setDown(false);
         mc.options.keyPickItem.setDown(false);
         lookGrab = false;
+        lookOn = false;
+        if (lookKey != null) while (lookKey.consumeClick()) {   // presses from before don't count
+        }
         LockScreen.locked = PhoneConfig.lockScreen;
+        // nothing takes the keyboard or mouse by itself here: you can walk around with the phone out straight away
+        // (a game or CraftMine gets them when you open it, or click into it)
+        craftGrab = false;
         if (mc.gui.screen() == null && mc.options.getCameraType().isFirstPerson()) mc.mouseHandler.releaseMouse();
     }
 
     private static void putAway(Minecraft mc) {
         held = false;
+        craftGrab = false;
+        if (GameKit.isGame(PhoneUI.page)) GameKit.left(PhoneUI.page);   // closing the phone ends the game
         rebinding = null;
         lookGrab = false;
+        lookOn = false;
+        if (lookKey != null) while (lookKey.consumeClick()) {   // presses from before don't count
+        }
         PhoneUI.setFocus(false);
+        ControlCentre.close();
         PhoneUI.release(null);
         PhoneUI.mx = PhoneUI.my = Float.NaN;
         if (mc.gui.screen() == null && mc.gui.overlay() == null && mc.isWindowActive()) mc.mouseHandler.grabMouse();
@@ -75,10 +110,17 @@ public final class Phone implements ClientModInitializer {
 
     private static void leaveWorld() {
         ScreenTime.save();
+        MapData.leave();
+        ServerApp.leave();
+        BrowserApp.closeAll();
+        HealthApp.leave();
         held = false;
         sharing = false;
         anim = prevAnim = 0;
         lookGrab = false;
+        lookOn = false;
+        if (lookKey != null) while (lookKey.consumeClick()) {   // presses from before don't count
+        }
         PhoneUI.reset();
         Banners.reset();
         CameraApp.reset();
@@ -113,7 +155,11 @@ public final class Phone implements ClientModInitializer {
             if (held) putAway(mc);
             else if (canHold) takeOut(mc);
         }
-        while (landscapeKey.consumeClick()) {   // sideways and back
+        while (landscapeKey.consumeClick()) {   // sideways and back (not in CraftMine, which stays sideways)
+            if (held && PhoneUI.page == PhoneUI.Page.CRAFTMINE && !LockScreen.locked) {
+                PhoneUI.toast("CraftMine stays sideways");
+                continue;
+            }
             PhoneConfig.landscape = !PhoneConfig.landscape;
             PhoneConfig.save();
         }
@@ -153,17 +199,56 @@ public final class Phone implements ClientModInitializer {
         VoiceBridge.tick();
         NotesApp.tick();
         CameraApp.tick();
+        MineFinder.tick();
+        Seen.tick(mc);
+        if (HomeScreen.installed("maps")) MapData.tick(mc);   // Maps: draw in what's around you
+        BrowserApp.tick(held && PhoneUI.page == PhoneUI.Page.BROWSER && !LockScreen.locked);   // pages pause when not on show
+        ServerApp.tick(mc);   // who joined (how long people have been on; pings if Server is installed)
+        if (HomeScreen.installed("health")) HealthApp.tick(mc);
+        if (HomeScreen.installed("clock")) ClockApp.tick(mc);
+        if (HomeScreen.installed("chess")) ChessApp.tick();   // the phone's move, even with the app closed   // the timer rings with the phone away too
         PhoneUI.tick(held && anim >= 1 && mc.gui.screen() == null);
     }
 
     /** Cursor free while holding the phone; the look key (or third person, where the phone isn't on screen) grabs it again so the camera turns. */
+    private static boolean craftGrab;   // we grabbed the mouse for CraftMine
+
     private static void manageMouse(Minecraft mc) {
         MouseHandler mouse = mc.mouseHandler;
-        boolean look = lookKey.isDown() || !mc.options.getCameraType().isFirstPerson();
+        if (CraftMineApp.wantsMouse()) {   // CraftMine: the mouse looks around in the phone's world
+            if (!mouse.isMouseGrabbed() && mc.isWindowActive()) {
+                if (!craftGrab) {
+                    savedX = Phone.mouseX();
+                    savedY = Phone.mouseY();
+                }
+                mouse.grabMouse();
+                craftGrab = mouse.isMouseGrabbed();
+            }
+            return;
+        }
+        if (craftGrab) {   // let go: the cursor comes back where it was
+            craftGrab = false;
+            if (mouse.isMouseGrabbed()) {
+                MouseHandlerAccessor a = (MouseHandlerAccessor) mouse;
+                a.p01t3rphone$setGrabbed(false);
+                a.p01t3rphone$setX(savedX);
+                a.p01t3rphone$setY(savedY);
+                InputConstants.releaseMouse(mc.getWindow(), savedX, savedY);
+            }
+            return;
+        }
+        if (PhoneConfig.lookToggle) {
+            while (lookKey.consumeClick()) lookOn = !lookOn;   // press: on; press again: off
+        } else {
+            while (lookKey.consumeClick()) {
+            }
+            lookOn = false;
+        }
+        boolean look = (PhoneConfig.lookToggle ? lookOn : lookKey.isDown()) || !mc.options.getCameraType().isFirstPerson();
         if (look) {
             if (!mouse.isMouseGrabbed() && mc.isWindowActive()) {
-                savedX = mouse.xpos();
-                savedY = mouse.ypos();
+                savedX = Phone.mouseX();
+                savedY = Phone.mouseY();
                 mouse.grabMouse();
                 lookGrab = mouse.isMouseGrabbed();
                 PhoneUI.restartTextInput();
@@ -201,6 +286,20 @@ public final class Phone implements ClientModInitializer {
         return active() || chatOpen();
     }
 
+    /** Where the pointer is, in window pixels (the same on every game version). */
+    static double mouseX() {
+        return ((MouseHandlerAccessor) Minecraft.getInstance().mouseHandler).p01t3rphone$x();
+    }
+
+    static double mouseY() {
+        return ((MouseHandlerAccessor) Minecraft.getInstance().mouseHandler).p01t3rphone$y();
+    }
+
+    /** Left, middle or right (in 26.3 these are 1, 2 and 3; side buttons are 4 and up). */
+    private static boolean mainButton(int button) {
+        return button == InputConstants.MOUSE_BUTTON_LEFT || button == InputConstants.MOUSE_BUTTON_MIDDLE || button == InputConstants.MOUSE_BUTTON_RIGHT;
+    }
+
     public static boolean onMouseButton(int button, boolean pressed) {
         Minecraft mc = Minecraft.getInstance();
         if (pressed && button == InputConstants.MOUSE_BUTTON_LEFT && onHudIcon(mc)) {
@@ -211,19 +310,36 @@ public final class Phone implements ClientModInitializer {
             else if (mc.player != null && !mc.player.isSpectator() && mc.player.isAlive()) takeOut(mc);
             return true;
         }
+        if (mainButton(button) && active() && mc.mouseHandler.isMouseGrabbed() && CraftMineApp.wantsMouse()) {   // CraftMine: break, place, pick
+            CraftMineApp.mouse(button, pressed);
+            return true;
+        }
         if (pressed && active() && hotbarKey(InputConstants.Type.MOUSE.getOrCreate(button))) {
             putAwayNextTick = true;   // a hotbar slot bound to a mouse button: let the game switch slots, phone goes away
             return false;
         }
+        // side buttons and the like belong to whatever they're bound to (voice chat, other mods...), unless that's
+        // attacking, using or picking a block
+        if (!mainButton(button) && !gameAction(InputConstants.Type.MOUSE.getOrCreate(button))) {
+            if (active() && !mc.mouseHandler.isMouseGrabbed() && mc.gui.screen() == null) {
+                // with the cursor free the game would only grab the mouse on this click: work the key binding (voice
+                // chat's unmute, other mods' keys) the way it would with the mouse grabbed
+                InputConstants.Key key = InputConstants.Type.MOUSE.getOrCreate(button);
+                KeyMapping.set(key, pressed);
+                if (pressed) KeyMapping.click(key);
+                return true;
+            }
+            return false;
+        }
         if (!pressed && PhoneUI.pressing()) {   // always finish a press, even if the phone went away meanwhile
-            float[] p = mc.mouseHandler.isMouseGrabbed() ? null : HeldRender.toPhone(mc.mouseHandler.xpos(), mc.mouseHandler.ypos());
+            float[] p = mc.mouseHandler.isMouseGrabbed() ? null : HeldRender.toPhone(Phone.mouseX(), Phone.mouseY());
             PhoneUI.release(p);
             if (chatOpen()) return true;
         }
         if (chatOpen()) {
             // with the chat box open, only clicks on the phone belong to it; the rest go to the chat
             if (!pressed) return false;
-            float[] p = HeldRender.toPhone(mc.mouseHandler.xpos(), mc.mouseHandler.ypos());
+            float[] p = HeldRender.toPhone(Phone.mouseX(), Phone.mouseY());
             if (HeldRender.onScreen(p)) {
                 PhoneUI.press(p[0], p[1], button);
                 return true;
@@ -232,14 +348,20 @@ public final class Phone implements ClientModInitializer {
                 PhoneUI.home();
                 return true;
             }
+            if (p != null && button == InputConstants.MOUSE_BUTTON_LEFT && PhoneUI.sideButtonAt(p[0], p[1]) != null) {
+                PhoneUI.pressSide(PhoneUI.sideButtonAt(p[0], p[1]));
+                return true;
+            }
             PhoneUI.clickOutside();
             return false;
         }
         if (!active()) return false;
         if (pressed && !mc.mouseHandler.isMouseGrabbed()) {
-            float[] p = HeldRender.toPhone(mc.mouseHandler.xpos(), mc.mouseHandler.ypos());
+            float[] p = HeldRender.toPhone(Phone.mouseX(), Phone.mouseY());
             if (HeldRender.onScreen(p)) PhoneUI.press(p[0], p[1], button);
             else if (p != null && PhoneUI.onHomeButton(p[0], p[1])) PhoneUI.home();
+            else if (p != null && button == InputConstants.MOUSE_BUTTON_LEFT && PhoneUI.sideButtonAt(p[0], p[1]) != null)
+                PhoneUI.pressSide(PhoneUI.sideButtonAt(p[0], p[1]));
             else PhoneUI.clickOutside();
         }
         return true;   // never attack, use or grab the mouse while holding the phone
@@ -248,12 +370,13 @@ public final class Phone implements ClientModInitializer {
     public static boolean onScroll(double amount) {
         if (chatOpen()) {   // over the phone: scroll the phone; elsewhere: scroll the chat
             Minecraft mc = Minecraft.getInstance();
-            if (!HeldRender.onScreen(HeldRender.toPhone(mc.mouseHandler.xpos(), mc.mouseHandler.ypos())) || amount == 0) return false;
+            if (!HeldRender.onScreen(HeldRender.toPhone(Phone.mouseX(), Phone.mouseY())) || amount == 0) return false;
             PhoneUI.scroll(Math.signum(amount) * Math.min(3, Math.abs(amount)));
             return true;
         }
         if (!active()) return false;
         if (!Minecraft.getInstance().mouseHandler.isMouseGrabbed() && amount != 0) PhoneUI.scroll(Math.signum(amount) * Math.min(3, Math.abs(amount)));
+        else if (CraftMineApp.wantsMouse() && amount != 0) CraftMineApp.scroll(amount);   // the hotbar
         return true;   // no hotbar scrolling while holding the phone
     }
 
@@ -270,6 +393,10 @@ public final class Phone implements ClientModInitializer {
             }
             return !e.isEscape();
         }
+        if (e.isEscape() && action == InputConstants.PRESS && active() && CraftMineApp.wantsMouse()) {   // CraftMine: Esc frees the mouse
+            CraftMineApp.unlock();
+            return true;
+        }
         if (e.isEscape()) {   // Esc is never the phone's: it stops typing, and the game still pauses (or closes the chat box)
             if (action == InputConstants.PRESS && PhoneUI.focused) PhoneUI.setFocus(false);
             return false;
@@ -281,8 +408,10 @@ public final class Phone implements ClientModInitializer {
         if (!active()) return false;
         if (PhoneUI.focused) {
             if (lookKey.matches(e)) return false;                                       // can still look around while typing
+            if (PhoneUI.field == GameKit.KEYS && (holdKey.matches(e) || handKey.matches(e))) return false;   // a game never types: these still work
             if (e.key() >= InputConstants.KEY_F1 && e.key() <= InputConstants.KEY_F12) return false;   // screenshots, fullscreen...
             if (action != InputConstants.RELEASE) PhoneUI.key(e);
+            else if (PhoneUI.field == BrowserApp.KEYS) BrowserApp.keyUp(e);
             return true;
         }
         if (action == InputConstants.PRESS) {
@@ -292,21 +421,24 @@ public final class Phone implements ClientModInitializer {
         return false;
     }
 
-    /** Is the mouse over the HUD phone icon while the chat box or an inventory is open? */
+    /** Is the mouse over the HUD phone icon while the chat box is open? (Only there: not in inventories.) */
     private static boolean onHudIcon(Minecraft mc) {
         var screen = mc.gui.screen();
         if (mc.player == null || !PhoneConfig.hudIcon) return false;
-        boolean freeCursor = screen == null && held && !mc.mouseHandler.isMouseGrabbed();   // phone out, cursor free
-        if (!(freeCursor || screen instanceof net.minecraft.client.gui.screens.ChatScreen
-                || screen instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?>)) return false;
+        if (!(screen instanceof net.minecraft.client.gui.screens.ChatScreen)) return false;
         var w = mc.getWindow();
-        double gx = mc.mouseHandler.xpos() * w.getGuiScaledWidth() / w.getScreenWidth();
-        double gy = mc.mouseHandler.ypos() * w.getGuiScaledHeight() / w.getScreenHeight();
+        double gx = Phone.mouseX() * w.getGuiScaledWidth() / w.getScreenWidth();
+        double gy = Phone.mouseY() * w.getGuiScaledHeight() / w.getScreenHeight();
         int x = w.getGuiScaledWidth() / 2 - 8, y = w.getGuiScaledHeight() - 54;   // same place drawHud puts it
         return gx >= x && gx < x + 16 && gy >= y && gy < y + 16;
     }
 
     /** Is this key one of the hotbar slot keys, as bound in the game's Controls? */
+    private static boolean gameAction(InputConstants.Key key) {
+        var o = Minecraft.getInstance().options;
+        return o.keyAttack.matches(key) || o.keyUse.matches(key) || o.keyPickItem.matches(key);
+    }
+
     private static boolean hotbarKey(InputConstants.Key key) {
         for (KeyMapping k : Minecraft.getInstance().options.keyHotbarSlots) if (k.matches(key)) return true;
         return false;
@@ -320,6 +452,11 @@ public final class Phone implements ClientModInitializer {
 
     public static boolean sharingHold() {
         return sharing;
+    }
+
+    /** Sideways? CraftMine is always sideways (until the phone's locked); otherwise as set. */
+    public static boolean landscape() {
+        return PhoneUI.page == PhoneUI.Page.CRAFTMINE && !LockScreen.locked || PhoneConfig.landscape;
     }
 
     public static boolean held() {
@@ -337,9 +474,9 @@ public final class Phone implements ClientModInitializer {
         Banners.draw(g);
         if (!PhoneConfig.hudIcon) return;
         int x = g.guiWidth() / 2 - 8, y = g.guiHeight() - 54;
-        g.blit(RenderPipelines.GUI_TEXTURED, HeldRender.PHONE_TEX, x, y, 0f, 0f, 16, 16, 16, 16, 16, 16);
+        Platform.P.blit(g, HeldRender.PHONE_TEX, x, y, 0f, 0f, 16, 16, 16, 16, 16, 16);
         if (PhoneConfig.unreadDot && !held && (EssentialBridge.unreadTotal > 0 || VoiceBridge.incoming != null)) {
-            g.blit(RenderPipelines.GUI_TEXTURED, Tex.NOTIFICATION, x + 10, y - 2, 0f, 0f, 8, 8, 8, 8, 8, 8);   // badge on the phone's top-right corner
+            Platform.P.blit(g, Tex.NOTIFICATION, x + 10, y - 2, 0f, 0f, 8, 8, 8, 8, 8, 8);   // badge on the phone's top-right corner
         }
     }
 }

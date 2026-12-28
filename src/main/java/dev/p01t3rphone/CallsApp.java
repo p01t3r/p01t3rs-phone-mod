@@ -251,7 +251,7 @@ final class CallsApp {
             case RINGING -> "Calling...";
             default -> {
                 long s = (Util.getMillis() - VoiceBridge.since) / 1000;
-                yield String.format("%d:%02d", s / 60, s % 60);
+                yield String.format(java.util.Locale.ROOT, "%d:%02d", s / 60, s % 60);
             }
         };
         // everyone else in our voice group (while it's still ringing, the person being called)

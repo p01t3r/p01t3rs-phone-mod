@@ -18,7 +18,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import javax.imageio.ImageIO;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
 
 /**
@@ -26,7 +25,7 @@ import net.minecraft.resources.Identifier;
  * scaled down, and turned into textures. Least recently used ones are freed past a limit.
  */
 final class Images {
-    record Tex(Identifier id, int w, int h) {
+    record Tex(Identifier id, int w, int h, Platform.Dyn dyn) {
     }
 
     /** Longest side in pixels: gallery thumbnails, pictures in chats, the full screen viewer, and zoomed in. */
@@ -79,8 +78,8 @@ final class Images {
                     return;
                 }
                 Identifier id = Identifier.fromNamespaceAndPath(Phone.ID, "pic/" + (next++));
-                Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(() -> "p01t3rphone picture", done));
-                loaded.put(key, new Tex(id, done.getWidth(), done.getHeight()));
+                Platform.Dyn dyn = Platform.P.dynamic(id, "p01t3rphone picture", done, Platform.Filter.DEFAULT);
+                loaded.put(key, new Tex(id, done.getWidth(), done.getHeight(), dyn));
                 trim();
             });
         });
@@ -113,6 +112,38 @@ final class Images {
                 return img;
             }
         }, maxSize);
+    }
+
+    /** Keep a picture from a chat: downloaded whole and written to your screenshots folder (so it's in Photos). */
+    static void saveRemote(String mediaId) {
+        PhoneUI.toast("Saving...");
+        LOADER.execute(() -> {
+            java.nio.file.Path out = null;
+            try {
+                String url = EssentialBridge.mediaUrl(mediaId);
+                if (url == null) throw new IllegalStateException("no media address");
+                HttpResponse<InputStream> r = HTTP.send(HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(30))
+                                .header("User-Agent", "p01t3rphone (Minecraft mod)").GET().build(),
+                        HttpResponse.BodyHandlers.ofInputStream());
+                BufferedImage img;
+                try (InputStream in = r.body()) {
+                    if (r.statusCode() / 100 != 2) throw new IllegalStateException("HTTP " + r.statusCode());
+                    img = ImageIO.read(in);
+                }
+                if (img == null) throw new IllegalStateException("unreadable image");
+                Path dir = Minecraft.getInstance().gameDirectory.toPath().resolve("screenshots");
+                Files.createDirectories(dir);
+                String stamp = java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd_HH.mm.ss"));
+                out = dir.resolve(stamp + "_chat.png");
+                for (int i = 2; Files.exists(out); i++) out = dir.resolve(stamp + "_chat_" + i + ".png");
+                ImageIO.write(img, "png", out.toFile());
+            } catch (Exception e) {
+                Phone.LOG.warn("Couldn't save chat picture {}: {}", mediaId, e.toString());
+                out = null;
+            }
+            boolean ok = out != null;
+            Minecraft.getInstance().execute(() -> PhoneUI.toast(ok ? "Saved to Photos" : "Couldn't save"));
+        });
     }
 
     private static NativeImage toNative(BufferedImage b, int maxSize) {
@@ -150,7 +181,7 @@ final class Images {
             Map.Entry<String, Tex> oldest = it.next();
             it.remove();
             total -= (long) oldest.getValue().w() * oldest.getValue().h();
-            Minecraft.getInstance().getTextureManager().release(oldest.getValue().id());
+            Platform.P.release(oldest.getValue().id(), oldest.getValue().dyn());
         }
     }
 

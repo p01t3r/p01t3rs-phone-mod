@@ -18,11 +18,12 @@ import org.joml.Vector3f;
 public final class HeldRender {
     public static final Identifier PHONE_TEX = Identifier.fromNamespaceAndPath("p01t3rphone", "textures/phone.png");
 
-    // where the screen sits on phone_hand.png (32x32): texels x 9..22, y 4..25. The map paper spans -7..135.
+    // where the screen sits on phone_hand.png (32x32): texels x 9..22, y 3..26. The map paper spans -7..135.
     private static final float TEXEL = 142F / 32F;
     private static final float SIZE = 142F;
-    static final int SCREEN_TX = 14, SCREEN_TY = 22;   // the screen, in texels
-    private static final float SCREEN_X = -7 + 9 * TEXEL, SCREEN_Y = -7 + 4 * TEXEL;
+    static final int SCREEN_TX = 14, SCREEN_TY = 24;   // the screen, in texels
+    static final int SCREEN_LEFT = 9, SCREEN_TOP = 3;   // its top left texel
+    private static final float SCREEN_X = -7 + SCREEN_LEFT * TEXEL, SCREEN_Y = -7 + SCREEN_TOP * TEXEL;
     /** The item's front face sits half a pixel in front of the middle; the screen goes just in front of that. */
     private static final float FRONT_Z = -SIZE / 32F - 0.02F;
 
@@ -30,6 +31,10 @@ public final class HeldRender {
     public static boolean drawing;
     /** Set while it's drawn in one hand. */
     public static boolean selfieHold;
+    /** Frames, counted where the game draws the hands; and the frame the phone was last drawn in. */
+    public static int frame, drawnFrame = -1;
+    /** ...and that hand is the off hand (drawn a little bigger again). */
+    public static boolean offHand;
 
     private static final Matrix4f proj = new Matrix4f(), view = new Matrix4f();
     private static boolean haveCamera;
@@ -40,7 +45,7 @@ public final class HeldRender {
     private HeldRender() {
     }
 
-    /** Hands get drawn with the HUD projection and the camera's view rotation; keep both for click mapping. */
+    /** Hands get drawn with the HUD projection; keep it for click mapping. */
     public static void capture(Matrix4f viewRotation, Projection hud) {
         if (viewRotation == null || hud == null || hud.height() <= 0) return;
         view.set(viewRotation);
@@ -87,6 +92,45 @@ public final class HeldRender {
         return 1 - a * a * (3 - 2 * a);
     }
 
+    // the hands shaking when you're hurt: how much (eased), and the next buzz
+    private static float shake;
+    private static long shakeAt, buzzAt, buzzEnd;
+    private static final java.util.Random RNG = new java.util.Random();
+
+    /**
+     * Hurt hands shake: below a quarter health the hands and phone tremble, more the lower it goes, and now and
+     * then the phone buzzes in them (hard to read).
+     */
+    public static void tremble(PoseStack ps) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null) return;
+        float max = Math.max(1, mc.player.getMaxHealth()), frac = mc.player.isCreative() || mc.player.isSpectator() ? 1 : mc.player.getHealth() / max;
+        float want = Math.max(0, Math.min(1, (0.25F - frac) / 0.2F));   // from a quarter health down, worst at 5%
+        long now = net.minecraft.util.Util.getMillis();
+        float dt = shakeAt == 0 ? 0 : Math.min(0.1F, (now - shakeAt) / 1000F);
+        shakeAt = now;
+        shake += (want - shake) * Math.min(1, dt * 3);
+        if (shake < 0.01F) return;
+        float k = shake, t = now / 1000F;
+        // the tremble: a few wobbles at different speeds, so it never settles into a pattern
+        float dx = (float) (Math.sin(t * 29) + 0.6 * Math.sin(t * 47 + 1.3) + 0.4 * Math.sin(t * 71 + 2.1));
+        float dy = (float) (Math.sin(t * 33 + 0.7) + 0.6 * Math.sin(t * 53 + 2.4) + 0.4 * Math.sin(t * 67 + 0.2));
+        float rz = (float) (Math.sin(t * 23 + 1.1) + 0.5 * Math.sin(t * 61 + 0.4));
+        ps.translate(dx * 0.003F * k, dy * 0.003F * k, 0);
+        ps.rotateDegrees(Axis.ZP, rz * 0.7F * k);
+        ps.rotateDegrees(Axis.XP, dy * 0.4F * k);
+        // the buzz: short bursts, more often the worse it gets
+        if (now >= buzzAt) {
+            buzzEnd = now + 250 + RNG.nextInt(200);
+            buzzAt = now + (long) ((3200 - 2200 * k) * (0.6F + RNG.nextFloat() * 0.8F));
+        }
+        if (now < buzzEnd) {
+            float b = 0.002F * (0.4F + k);
+            ps.translate((RNG.nextFloat() * 2 - 1) * b, (RNG.nextFloat() * 2 - 1) * b, 0);
+            ps.rotateDegrees(Axis.ZP, (RNG.nextFloat() * 2 - 1) * 0.6F * (0.4F + k));
+        }
+    }
+
     /** Replaces vanilla's renderMap for the phone. Starts from the same transform vanilla applies to the map. */
     public static void drawPhone(PoseStack ps, SubmitNodeCollector out, int light) {
         ps.rotateDegrees(Axis.YP, 180.0F);
@@ -95,11 +139,23 @@ public final class HeldRender {
         ps.translate(-0.5F, -0.5F, 0.0F);
         ps.scale(0.0078125F, 0.0078125F, 0.0078125F);
         PhoneUI.updateSize();
-        float s = PhoneUI.appliedSize / 100F * (selfieHold ? 1.25F : 1F);   // in one hand it's held a bit closer
-        boolean land = PhoneConfig.landscape;
-        if (land) ps.translate(0, 12, 0);   // sideways: a little lower, out of the middle of the view
+        float s = PhoneUI.appliedSize / 100F * (selfieHold ? 1.5625F : 1F);   // in one hand (either hand) it's held closer: the bigger size
+        boolean land = Phone.landscape();
+        // turning: the phone swings round to the new way up instead of jumping (and drops a little going sideways)
+        long now = net.minecraft.util.Util.getMillis();
+        float dt = turnAt == 0 ? 0 : Math.min(0.1F, (now - turnAt) / 1000F);
+        turnAt = now;
+        if (land != turnLand) {
+            turn += land ? 90 : -90;   // start from how it looked: the new layout turned back the old way
+            turnLand = land;
+        }
+        turn *= (float) Math.exp(-dt * 14);
+        if (Math.abs(turn) < 0.3F) turn = 0;
+        lower += ((land ? 1 : 0) - lower) * Math.min(1, dt * 14);
+        ps.translate(0, 12 * lower, 0);   // sideways: a little lower, out of the middle of the view
         ps.translate(64, 64, 0);
         ps.scale(s, s, s);
+        if (turn != 0) ps.rotateDegrees(Axis.ZP, turn);
         ps.translate(-64, -64, 0);
 
         // the phone body: a real item model built from the texture by Minecraft's own item generator
@@ -126,9 +182,58 @@ public final class HeldRender {
         ps.popPose();
     }
 
+    // the turn still to go (degrees), which way up it was last, and how far lowered it is (0 upright .. 1 sideways)
+    private static float turn, lower;
+    private static boolean turnLand;
+    private static long turnAt;
+
+    private static java.lang.reflect.Method irisInUse;
+    private static boolean irisLooked;
+
+    /** Is a shader pack drawing the hands (Iris's own hand pass)? */
+    public static boolean shaderHands() {
+        if (!irisLooked) {
+            irisLooked = true;
+            if (net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("iris")) {
+                try {
+                    irisInUse = Class.forName("net.irisshaders.iris.Iris").getMethod("isPackInUseQuick");
+                } catch (Throwable t) {
+                    Phone.LOG.warn("Couldn't find Iris's shader check: {}", t.toString());
+                }
+            }
+        }
+        if (irisInUse == null) return false;
+        try {
+            return Boolean.TRUE.equals(irisInUse.invoke(null));
+        } catch (Throwable t) {
+            irisInUse = null;
+            return false;
+        }
+    }
+
+    /** Iris puts the hurt tilt and walking bob into its hand projection; the same here. */
+    private static Matrix4f shaderBob() {
+        try {
+            Minecraft mc = Minecraft.getInstance();
+            var cam = mc.gameRenderer.gameRenderState().levelRenderState.cameraRenderState;
+            PoseStack b = new PoseStack();
+            var inv = (dev.p01t3rphone.mixin.GameRendererInvoker) (Object) mc.gameRenderer;
+            inv.p01t3rphone$bobHurt(cam, b);
+            if (mc.options.bobView().get()) inv.p01t3rphone$bobView(cam, b);
+            return new Matrix4f(b.last().pose());
+        } catch (Throwable t) {
+            return new Matrix4f();
+        }
+    }
+
     private static void remember(Matrix4f pose) {
         if (!haveCamera) return;
-        Matrix4f m = new Matrix4f(proj).mul(view).mul(pose);
+        // vanilla turns the hands' pose back by the camera turn, so it goes back in here; a shader pack (Iris) draws
+        // the hands in its own pass with a plain pose and sets the model-view itself, so that's used instead
+        Matrix4f m = new Matrix4f(proj);
+        if (shaderHands()) m.mul(shaderBob()).mul(com.mojang.blaze3d.systems.RenderSystem.getModelViewStack());
+        else m.mul(view);
+        m.mul(pose);
         // screen pixels (u, v, 0) -> clip space is a 3x3 projective map on (u, v, 1)
         Matrix3f h = new Matrix3f(m.m00(), m.m01(), m.m03(), m.m10(), m.m11(), m.m13(), m.m30(), m.m31(), m.m33());
         if (Math.abs(h.determinant()) < 1e-12F) return;
@@ -162,7 +267,7 @@ public final class HeldRender {
 
     private static void updateHover() {
         Minecraft mc = Minecraft.getInstance();
-        float[] p = mc.mouseHandler.isMouseGrabbed() || !Phone.usable() ? null : toPhone(mc.mouseHandler.xpos(), mc.mouseHandler.ypos());
+        float[] p = mc.mouseHandler.isMouseGrabbed() || !Phone.usable() ? null : toPhone(Phone.mouseX(), Phone.mouseY());
         PhoneUI.rawX = p == null ? Float.NaN : p[0];
         PhoneUI.rawY = p == null ? Float.NaN : p[1];
         if (onScreen(p)) {

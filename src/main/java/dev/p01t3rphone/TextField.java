@@ -4,6 +4,8 @@ import com.mojang.blaze3d.platform.InputConstants;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.util.StringUtil;
 import net.minecraft.util.Util;
@@ -22,6 +24,8 @@ final class TextField {
     private int lastCursor = -1, lastLength = -1;
     float maxScrollY;
     Runnable onEnter;            // single line: Enter
+    boolean checklists;          // multi line: lines starting "[ ] " / "[x] " are drawn as checkboxes
+    static final String BOX = "[ ] ", TICKED = "[x] ";
 
     TextField(boolean multiline, int maxLength) {
         this.multiline = multiline;
@@ -111,13 +115,23 @@ final class TextField {
         boolean shift = e.hasShiftDown(), ctrl = e.hasControlDown();
         var kb = Minecraft.getInstance().keyboardHandler;
         if (k == InputConstants.KEY_RETURN || k == InputConstants.KEY_NUMPADENTER) {
-            if (multiline && !ctrl) insert("\n");
+            if (multiline && !ctrl && checklists && !hasSelection() && marker(lineStart(cursor)) > 0) {
+                int ls = lineStart(cursor);
+                if (lineEnd(cursor) == ls + 4 && cursor == ls + 4) {   // Enter on an empty item: the list ends
+                    text.delete(ls, ls + 4);
+                    cursor = ls;
+                } else insert("\n" + BOX);   // the next item
+            } else if (multiline && !ctrl) insert("\n");
             else if (onEnter != null) onEnter.run();
         } else if (e.isSelectAll()) {
             anchor = 0;
             cursor = text.length();
         } else if (k == InputConstants.KEY_BACKSPACE) {
             if (hasSelection()) deleteSelection();
+            else if (!ctrl && cursor >= 4 && marker(lineStart(cursor)) > 0 && cursor == lineStart(cursor) + 4) {   // the box goes, not just its space
+                text.delete(cursor - 4, cursor);
+                cursor -= 4;
+            }
             else if (cursor > 0) {
                 int from = ctrl ? wordStart(cursor) : text.offsetByCodePoints(cursor, -1);
                 text.delete(from, cursor);
@@ -237,7 +251,7 @@ final class TextField {
             while (s < le) {
                 int e = s, lastSpace = -1;
                 while (e < le && c.width(text.substring(s, e + 1)) <= width) {
-                    if (text.charAt(e) == ' ') lastSpace = e;
+                    if (text.charAt(e) == ' ' && !(e < s + 4 && marker(s) > 0)) lastSpace = e;   // not inside a checkbox
                     e++;
                 }
                 if (e < le && lastSpace > s) e = lastSpace + 1;   // break at a space
@@ -249,6 +263,46 @@ final class TextField {
             i = le + 1;
         }
         return out;
+    }
+
+    // ------------------------------------------------------------------ checklists
+
+    /** At a line's start: 1 for an empty box, 2 for a ticked one, 0 for no box. */
+    int marker(int at) {
+        if (!checklists || at + 4 > text.length() || (at > 0 && text.charAt(at - 1) != '\n')) return 0;
+        String m = text.substring(at, at + 4);
+        return m.equals(BOX) ? 1 : m.equalsIgnoreCase(TICKED) ? 2 : 0;
+    }
+
+    /** Tick or untick the box starting at {@code at}. */
+    void toggleCheck(int at) {
+        int m = marker(at);
+        if (m == 0) return;
+        text.setCharAt(at + 1, m == 1 ? 'x' : ' ');
+    }
+
+    /** The line the cursor's on: becomes a checklist item, or stops being one. */
+    void toggleChecklistLine() {
+        int ls = lineStart(cursor);
+        if (marker(ls) > 0) {
+            text.delete(ls, ls + 4);
+            cursor = Math.max(ls, cursor - 4);
+        } else {
+            if (text.length() + 4 > maxLength) return;
+            text.insert(ls, BOX);
+            cursor += 4;
+        }
+        anchor = -1;
+    }
+
+    /** The checkbox (its line's start) under a click in a text area, or -1. */
+    int checkboxAt(Canvas c, float px, float py, int width) {
+        if (!checklists) return -1;
+        List<Line> lines = layout(c, width);
+        int i = (int) Math.floor((py + scrollY) / 10);
+        if (i < 0 || i >= lines.size()) return -1;
+        Line l = lines.get(i);
+        return marker(l.start) > 0 && px >= -2 && px < 9 ? l.start : -1;
     }
 
     /** Many lines in a box, wrapped, scrolled so the cursor stays in view. */
@@ -272,9 +326,12 @@ final class TextField {
         maxScrollY = Math.max(0, lines.size() * lh - height);
         scrollY = Math.round(Math.max(0, Math.min(scrollY, maxScrollY)));
         c.clip(y0, y0 + height);
+        boolean ticked = false;   // the item this line belongs to is ticked (its wrapped lines are crossed out too)
         for (int i = 0; i < lines.size(); i++) {
             Line l = lines.get(i);
             float y = y0 + i * lh - Math.round(scrollY);
+            int m = marker(l.start);
+            if (l.start == 0 || text.charAt(l.start - 1) == '\n') ticked = m == 2;
             if (y + lh < y0 || y > y0 + height) continue;
             String s = text.substring(l.start, l.end).replace("\n", "");
             if (focused && hasSelection()) {
@@ -285,7 +342,16 @@ final class TextField {
                             y + 9, selColor, 2);
                 }
             }
-            c.text(s, x0, y, color);
+            if (m > 0 && l.end >= l.start + 4) {   // the box instead of "[ ] "; the rest where it would be anyway (so clicks and the cursor line up)
+                float bx = x0, by = y - 1;
+                if (m == 2) c.tinted(Tex.NOTE_BOX_FULL, bx, by, 8, 8, Theme.accent, 3);
+                else c.tinted(Tex.NOTE_BOX_EMPTY, bx, by, 8, 8, hintColor, 3);
+                String rest = text.substring(l.start + 4, l.end).replace("\n", "");
+                float rx = x0 + c.width(text.substring(l.start, l.start + 4));
+                if (ticked) c.text(Component.literal(rest).withStyle(ChatFormatting.STRIKETHROUGH).getVisualOrderText(), rx, y, hintColor, 1);
+                else c.text(rest, rx, y, color);
+            } else if (ticked) c.text(Component.literal(s).withStyle(ChatFormatting.STRIKETHROUGH).getVisualOrderText(), x0, y, hintColor, 1);
+            else c.text(s, x0, y, color);
             if (focused && !hasSelection() && i == cl && blink()) {
                 c.text("|", x0 + c.width(text.substring(l.start, Math.min(cursor, l.end)).replace("\n", "")), y, color);
             }

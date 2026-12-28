@@ -223,7 +223,7 @@ public final class VoiceBridge {
             if (myGroup() != null) send(cls("de.maxhenkel.voicechat.net.LeaveGroupPacket").getConstructor().newInstance());
             Class<?> typeCls = cls("de.maxhenkel.voicechat.api.Group$Type");
             Object normal = typeCls.getField("NORMAL").get(null);
-            password = String.format("%04d", new java.security.SecureRandom().nextInt(10_000));   // 4-digit PIN
+            password = String.format(java.util.Locale.ROOT, "%04d", new java.security.SecureRandom().nextInt(10_000));   // 4-digit PIN
             Object packet = cls("de.maxhenkel.voicechat.net.CreateGroupPacket").getConstructor(String.class, String.class, typeCls)
                     .newInstance("Call " + mc.getUser().getName(), password, normal);
             send(packet);
@@ -509,12 +509,11 @@ public final class VoiceBridge {
             return;
         }
         String[] command = {null};
-        message.visit((Style style, String text) -> {   // the [ACCEPT] button's command, wherever it sits in the message
+        Platform.P.visit(message, (Style style, String text) -> {   // the [ACCEPT] button's command, wherever it sits in the message
             String cmd = style.getClickEvent() instanceof ClickEvent.RunCommand rc ? rc.command()
                     : style.getClickEvent() instanceof ClickEvent.SuggestCommand sc ? sc.command() : null;
             if (cmd != null && cmd.contains("voicechat join")) command[0] = cmd;
-            return java.util.Optional.empty();
-        }, Style.EMPTY);
+        });
         if (command[0] == null) {   // some servers print the join command as text instead
             var j = JOIN_TEXT.matcher(plain);
             if (j.find()) command[0] = j.group();
@@ -576,8 +575,7 @@ public final class VoiceBridge {
         if (incoming == null || now < nextRing) return;
         nextRing = now + 1500;
         float pitch = ringCount++ % 2 == 0 ? 1.0F : 1.26F;
-        Minecraft.getInstance().getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(
-                net.minecraft.sounds.SoundEvents.NOTE_BLOCK_BELL.value(), pitch, 0.7F));
+        Sfx.play("block.note_block.bell", pitch, 0.7F);
     }
 
     static void reset() {

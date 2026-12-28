@@ -22,7 +22,10 @@ final class ScreenTime {
         long total;
         long[] hours = new long[24];
         Map<String, Long> apps = new LinkedHashMap<>();
+        String since;   // the all-time record only: counting from this day
     }
+
+    private static final String ALL = "all";   // kept with the days (sorts after them, so trimming old days leaves it)
 
     private static final Gson GSON = new GsonBuilder().create();
     private static TreeMap<String, Day> days;   // "2026-12-27" -> that day
@@ -57,8 +60,30 @@ final class ScreenTime {
         return days().get(date.toString());
     }
 
+    /** Every minute the phone has been out, ever (counting from the first day on record). */
+    static Day allTime() {
+        TreeMap<String, Day> d = days();
+        Day all = d.get(ALL);
+        if (all == null) {   // first time: start from the days still on record
+            Day fresh = new Day();
+            fresh.hours = null;
+            for (Map.Entry<String, Day> e : d.entrySet()) {
+                Day day = e.getValue();
+                fresh.total += day.total;
+                if (day.apps != null) day.apps.forEach((k, v) -> fresh.apps.merge(k, v, Long::sum));
+                if (fresh.since == null) fresh.since = e.getKey();
+            }
+            if (fresh.since == null) fresh.since = LocalDate.now().toString();
+            d.put(ALL, fresh);
+            dirty = true;
+            all = fresh;
+        }
+        if (all.apps == null) all.apps = new LinkedHashMap<>();
+        return all;
+    }
+
     /** The app on the screen right now, by name. */
-    private static String app() {
+    static String app() {
         if (LockScreen.locked) return "Lock Screen";
         return switch (PhoneUI.page) {
             case HOME -> "Home Screen";
@@ -72,6 +97,23 @@ final class ScreenTime {
             case CAMERA -> "Camera";
             case PAINT -> "Paint";
             case SNAKE -> "Snake";
+            case TETRIS -> "Tetris";
+            case FLAPPY -> "Flappy";
+            case PONG -> "Pong";
+            case CROSSY -> "Crossy";
+            case STORE -> "App Store";
+            case MINEFINDER -> "MineFinder";
+            case SPOTIFY -> "Spotify";
+            case CRAFTMINE -> "CraftMine";
+            case MAPS -> "Maps";
+            case COMPASS -> "Compass";
+            case HEALTH -> "Health";
+            case SERVER -> "Server";
+            case CLOCK -> "Clock";
+            case CHESS -> "Chess";
+            case BROWSER -> "Browser";
+            case CONNECT4 -> "Connect 4";
+            case TICTACTOE -> "Tic Tac Toe";
         };
     }
 
@@ -88,6 +130,9 @@ final class ScreenTime {
             day.total += d;
             day.hours[t.getHour()] += d;
             day.apps.merge(app(), d, Long::sum);
+            Day all = allTime();
+            all.total += d;
+            all.apps.merge(app(), d, Long::sum);
             dirty = true;
         }
         if (dirty && Util.getMillis() - savedAt > 30_000) save();
@@ -107,6 +152,12 @@ final class ScreenTime {
                 Phone.LOG.warn("Couldn't save screen time: {}", e.toString());
             }
         });
+    }
+
+    /** "3d 4h" once it's past a day, otherwise as {@link #format}. */
+    static String formatLong(long ms) {
+        long h = ms / 3_600_000L;
+        return h >= 24 ? (h / 24) + "d " + (h % 24) + "h" : format(ms);
     }
 
     /** "2h 5m", "12m", "<1m". */

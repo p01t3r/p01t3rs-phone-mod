@@ -9,13 +9,40 @@ import java.util.UUID;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Util;
 
-/** Notification banners: a pop-up at the top of the game screen for new messages and calls (Settings > Notifications). */
+/**
+ * Notifications: new messages, calls, players joining, the timer, and what the phone tells you after you do something
+ * ("Copied", "Ping when ... joins"). On the game screen they slide in at the corner picked in Settings > Notifications
+ * (top right by default); with the phone out they drop down from the top of its screen instead. Tap one there to
+ * open its chat (or put it away).
+ */
 final class Banners {
-    private record Banner(UUID face, String title, String text, long channel, long at) {
+    private record Banner(UUID face, Identifier icon, String title, String text, long channel, boolean quick, long at) {
+        Banner at(long t) {
+            return new Banner(face, icon, title, text, channel, quick, t);
+        }
+
+        int showMs() {
+            return quick ? 2000 : SHOW_MS;
+        }
+    }
+
+    /** Where they show on the game screen. */
+    enum Corner {
+        TOP_RIGHT("Top Right"), TOP_LEFT("Top Left"), TOP_MIDDLE("Top Middle"), BOTTOM_RIGHT("Bottom Right"), BOTTOM_LEFT("Bottom Left");
+
+        final String label;
+
+        Corner(String label) {
+            this.label = label;
+        }
+
+        static Corner of(String name) {
+            for (Corner c : values()) if (c.name().equals(name)) return c;
+            return TOP_RIGHT;
+        }
     }
 
     private static final Map<Long, Long> seen = new HashMap<>();   // newest message id per chat
@@ -32,15 +59,19 @@ final class Banners {
         Long prev = seen.get(channel);
         if (prev != null && msgId <= prev) return;
         seen.put(channel, msgId);
+        MineFinder.Tag mf = MineFinder.parse(text);
+        if (mf != null && !mf.kind().equals("req")) return;   // MineFinder's behind-the-scenes messages: no banner
+        if (mf != null) text = MineFinder.clean(text);
         if (!primed || (prev == null && unread <= 0)) return;   // loading old history, not a new message
-        if (!PhoneConfig.banners) return;
+        if (PhoneConfig.silent) return;   // notifications off (the phone's top left button): no pop-up or sound (it's on the lock screen, as an unread chat)
         if (Phone.held() && PhoneUI.page == PhoneUI.Page.CHAT && PhoneUI.chatId == channel) return;   // you're looking at it
+        Sfx.notify(1.0F);   // the chosen notification sound
+        if (!PhoneConfig.banners) return;
         String title = sender == null ? "Message" : People.name(sender);
         if (group) {
-            for (EssentialBridge.Chat c : EssentialBridge.chats) if (c.id() == channel) title = title + " · " + c.title();
+            for (EssentialBridge.Chat c : EssentialBridge.chats) if (c.id() == channel) title = title + " \u00b7 " + c.title();
         }
-        queue.add(new Banner(sender, title, text, channel, 0));
-        while (queue.size() > 5) queue.poll();
+        add(new Banner(sender, Tex.CHAT_APP, title, text, channel, false, 0));
     }
 
     /** After the first full read of the chat list. */
@@ -49,30 +80,113 @@ final class Banners {
     }
 
     static void call(String from, UUID face) {
-        if (!PhoneConfig.banners || Phone.held()) return;
-        queue.add(new Banner(face, from, "Incoming call", -1, 0));
+        if (PhoneConfig.silent || !PhoneConfig.banners || Phone.held()) return;
+        add(new Banner(face, Tex.PHONE_APP, from, "Incoming call", -1, false, 0));
+    }
+
+    /** Any other banner (a player joining, a timer going off): the caller checks whether it should show. */
+    static void alert(UUID face, String title, String text) {
+        Banner b = new Banner(face, null, title, text, -1, false, 0);
+        lock.addFirst(b.at(System.currentTimeMillis()));   // kept for the lock screen until you unlock
+        while (lock.size() > 10) lock.removeLast();
+        if (!PhoneConfig.silent) add(b);   // notifications off: no pop-up
+    }
+
+    /** Joins, the timer...: shown on the lock screen until the phone's unlocked (unread chats show there anyway). */
+    private static final Deque<Banner> lock = new ArrayDeque<>();
+
+    record LockItem(UUID face, String title, String text, long when) {
+    }
+
+    static java.util.List<LockItem> lockScreen() {
+        java.util.List<LockItem> out = new java.util.ArrayList<>();
+        for (Banner b : lock) out.add(new LockItem(b.face, b.title, b.text, b.at));
+        return out;
+    }
+
+    static void unlocked() {
+        lock.clear();
+    }
+
+    /** What the phone says after you do something: a short notification from the app you're in. */
+    static void feedback(Identifier icon, String app, String text) {
+        if (PhoneConfig.silent) return;   // notifications off: no pop-ups at all
+        // a newer one takes over from an older one straight away (no waiting in line behind it)
+        queue.removeIf(Banner::quick);
+        Banner b = new Banner(null, icon, app, text, -1, true, 0);
+        long now = Util.getMillis();
+        if (showing != null && showing.quick && now - showing.at < showing.showMs()) {
+            showing = b.at(now - SLIDE_MS);   // already down: just the new words
+            return;
+        }
+        if (showing != null && !showing.quick && now - showing.at < showing.showMs()) {
+            queue.addFirst(showing.at(0));   // a message banner waits until after this (it's about what you just did)
+        }
+        showing = b.at(now);
+    }
+
+    /** The phone itself (the silent switch): shows even with notifications off, as a quick one. */
+    static void system(Identifier icon, String title, String text) {
+        queue.removeIf(Banner::quick);
+        long now = Util.getMillis();
+        Banner b = new Banner(null, icon, title, text, -1, true, 0);
+        if (showing != null && showing.quick && now - showing.at < showing.showMs()) showing = b.at(now - SLIDE_MS);
+        else {
+            if (showing != null && !showing.quick && now - showing.at < showing.showMs()) queue.addFirst(showing.at(0));
+            showing = b.at(now);
+        }
+    }
+
+    private static void add(Banner b) {
+        queue.add(b);
+        while (queue.size() > 5) queue.poll();
     }
 
     static void reset() {
         seen.clear();
         primed = false;
         queue.clear();
+        lock.clear();
         showing = null;
     }
 
-    static void draw(GuiGraphicsExtractor g) {
-        long now = Util.getMillis();
-        if (showing == null || now - showing.at > SHOW_MS + SLIDE_MS) {
+    /** The one on show now (moving on to the next when its time is up), or null. */
+    private static Banner current(long now) {
+        if (showing == null || now - showing.at > showing.showMs() + SLIDE_MS) {
             Banner next = queue.poll();
-            showing = next == null ? null : new Banner(next.face, next.title, next.text, next.channel, now);
+            showing = next == null ? null : next.at(now);
         }
-        if (showing == null) return;
-        long t = now - showing.at;
-        float slide = t < SLIDE_MS ? t / (float) SLIDE_MS : t > SHOW_MS ? 1 - (t - SHOW_MS) / (float) SLIDE_MS : 1;
+        return showing;
+    }
+
+    /** How far out it is: 0 hidden, 1 all the way. */
+    private static float slide(Banner b, long now) {
+        long t = now - b.at;
+        float k = t < SLIDE_MS ? t / (float) SLIDE_MS : t > b.showMs() ? 1 - (t - b.showMs()) / (float) SLIDE_MS : 1;
+        k = Math.max(0, Math.min(1, k));
+        return 1 - (1 - k) * (1 - k);   // eases in
+    }
+
+    /** On the game screen (not while the phone is out: it shows them on its own screen then). */
+    static void draw(GuiGraphicsExtractor g) {
+        if (Phone.held()) return;
+        long now = Util.getMillis();
+        Banner b = current(now);
+        if (b == null) return;
+        float slide = slide(b, now);
         Minecraft mc = Minecraft.getInstance();
         Font font = mc.font;
-        int w = Math.min(180, g.guiWidth() - 8), h = 24;
-        int x = (g.guiWidth() - w) / 2, y = Math.round(-h + slide * (h + 4));
+        int gw = g.guiWidth(), gh = g.guiHeight();
+        int w = Math.min(180, gw - 8), h = 24, m = 4;
+        Corner corner = Corner.of(PhoneConfig.bannerCorner);
+        boolean top = corner == Corner.TOP_RIGHT || corner == Corner.TOP_LEFT || corner == Corner.TOP_MIDDLE;
+        int y = top ? m : gh - h - m;
+        int x = switch (corner) {
+            case TOP_RIGHT, BOTTOM_RIGHT -> Math.round(gw - slide * (w + m));   // in from the right edge
+            case TOP_LEFT, BOTTOM_LEFT -> Math.round(-w + slide * (w + m));     // in from the left edge
+            case TOP_MIDDLE -> (gw - w) / 2;
+        };
+        if (corner == Corner.TOP_MIDDLE) y = Math.round(-h + slide * (h + m));   // down from the top
         int bg = 0xE6202024;
         g.fill(x + 2, y, x + w - 2, y + h, bg);   // rounded off by 2 pixels, like the phone's cards
         g.fill(x + 1, y + 1, x + 2, y + h - 1, bg);
@@ -80,15 +194,48 @@ final class Banners {
         g.fill(x, y + 2, x + 1, y + h - 2, bg);
         g.fill(x + w - 1, y + 2, x + w, y + h - 2, bg);
         int tx = x + 6;
-        if (showing.face != null) {
-            Identifier skin = People.skin(showing.face);
-            g.blit(RenderPipelines.GUI_TEXTURED, skin, x + 4, y + 4, 8f, 8f, 16, 16, 8, 8, 64, 64);
-            g.blit(RenderPipelines.GUI_TEXTURED, skin, x + 4, y + 4, 40f, 8f, 16, 16, 8, 8, 64, 64);
+        if (b.face != null) {
+            Identifier skin = People.skin(b.face);
+            Platform.P.blit(g, skin, x + 4, y + 4, 8f, 8f, 16, 16, 8, 8, 64, 64);
+            Platform.P.blit(g, skin, x + 4, y + 4, 40f, 8f, 16, 16, 8, 8, 64, 64);
+            tx = x + 24;
+        } else if (b.icon != null) {
+            Platform.P.blit(g, b.icon, x + 4, y + 4, 0f, 0f, 16, 16, 16, 16, 16, 16);
             tx = x + 24;
         }
         int room = x + w - 4 - tx;
-        g.text(font, fit(font, showing.title, room), tx, y + 3, 0xFFFFFFFF, false);
-        g.text(font, fit(font, showing.text, room), tx, y + 13, 0xFFB4B4BA, false);
+        g.text(font, fit(font, b.title, room), tx, y + 3, 0xFFFFFFFF, false);
+        g.text(font, fit(font, b.text, room), tx, y + 13, 0xFFB4B4BA, false);
+    }
+
+    /** With the phone out: drops down from the top of its screen, under the status bar. Tap to open (or dismiss). */
+    static void drawOnPhone(Canvas c) {
+        long now = Util.getMillis();
+        Banner b = current(now);
+        if (b == null) return;
+        float slide = slide(b, now);
+        int W = PhoneUI.W;
+        float h = 25, x0 = 4, x1 = W - 4;
+        float y0 = Math.round(-h + slide * (h + PhoneUI.STATUS_H + 2)), y1 = y0 + h;
+        c.round(x0, y0, x1, y1, 4, 0xF0242428, 1);   // low layers: its text sits in front of them (it's on its own canvas, in front of the app)
+        float tx = x0 + 5;
+        if (b.face != null) {
+            c.face(People.skin(b.face), x0 + 4, y0 + 4, 16, 2);
+            tx = x0 + 24;
+        } else if (b.icon != null) {
+            c.image(b.icon, x0 + 4, y0 + 4, 16, 16, 2);
+            tx = x0 + 24;
+        }
+        float room = x1 - 4 - tx;
+        c.text(PhoneUI.fit(c, b.title, room), tx, y0 + 4, 0xFFFFFFFF);
+        c.text(PhoneUI.fit(c, b.text, room), tx, y0 + 14, 0xFFB4B4BA);
+        long channel = b.channel;
+        c.hit(x0, y0, x1, y1, p -> {
+            showing = b.at(Util.getMillis() - b.showMs());   // slides away
+            if (channel >= 0 && !LockScreen.locked) {
+                for (EssentialBridge.Chat ch : EssentialBridge.chats) if (ch.id() == channel) PhoneUI.openChat(ch);
+            }
+        });
     }
 
     private static String fit(Font font, String s, int room) {

@@ -98,6 +98,7 @@ public final class Theme {
     public static java.util.List<String> photos() {
         java.util.List<String> out = new java.util.ArrayList<>();
         for (String s : PhoneConfig.wallpaperPhotos.split("\\|")) if (!s.isBlank() && !out.contains(s)) out.add(s);
+        if (!PhoneConfig.wallpaperFile.isEmpty() && !out.contains(PhoneConfig.wallpaperFile)) out.add(PhoneConfig.wallpaperFile);   // the one in use is always listed
         return out;
     }
 
@@ -107,17 +108,16 @@ public final class Theme {
         PhoneUI.saveIfChanged();
     }
 
-    /** Adds a picture to your wallpapers and uses it. */
+    /** The one way a picture becomes a wallpaper (Photos, Photos' Wallpaper button, Paint): add it, use it. */
     static void setWallpaper(java.nio.file.Path file) {
-        String path = file.toAbsolutePath().toString();
+        String path = file.toAbsolutePath().normalize().toString();
         java.util.List<String> list = photos();
         if (!list.contains(path)) list.add(path);
-        PhoneConfig.wallpaperFile = path;
-        PhoneConfig.customWallpaper = true;
-        savePhotos(list);
+        PhoneConfig.wallpaperPhotos = String.join("|", list);
+        useWallpaper(path);
     }
 
-    /** Uses one of your wallpaper pictures. */
+    /** Uses one of your wallpaper pictures (the tile in Settings, or Cloth Config). */
     static void useWallpaper(String path) {
         PhoneConfig.wallpaperFile = path;
         PhoneConfig.customWallpaper = true;
@@ -129,6 +129,7 @@ public final class Theme {
     static void removeWallpaper(String path) {
         java.util.List<String> list = photos();
         list.remove(path);
+        PhoneConfig.wallpaperCrops.remove(path);
         if (path.equals(PhoneConfig.wallpaperFile)) {   // it was showing: back to the colour wallpaper
             PhoneConfig.wallpaperFile = "";
             PhoneConfig.customWallpaper = false;
@@ -136,11 +137,48 @@ public final class Theme {
         savePhotos(list);
     }
 
+    /** How a wallpaper picture is placed: zoom (1 = just covers the screen), and the middle of what shows (0..1). */
+    static float[] crop(String path) {
+        String v = PhoneConfig.wallpaperCrops.get(path);
+        if (v != null) {
+            try {
+                String[] a = v.split(",");
+                return new float[]{Float.parseFloat(a[0]), Float.parseFloat(a[1]), Float.parseFloat(a[2])};
+            } catch (Exception ignored) {
+            }
+        }
+        return new float[]{1, 0.5F, 0.5F};
+    }
+
+    static void setCrop(String path, float zoom, float cx, float cy) {
+        if (Math.abs(zoom - 1) < 0.001F && Math.abs(cx - 0.5F) < 0.001F && Math.abs(cy - 0.5F) < 0.001F) PhoneConfig.wallpaperCrops.remove(path);
+        else PhoneConfig.wallpaperCrops.put(path, zoom + "," + cx + "," + cy);
+        PhoneUI.settingsChanged();
+        PhoneUI.saveIfChanged();
+    }
+
+    /** The part of the picture that shows in a w x h box: u0, v0, u1, v1, with the middle kept inside the picture. */
+    static float[] cropUV(Images.Tex t, float w, float h, float[] crop) {
+        float ta = t.w() / (float) t.h(), ba = w / h;
+        float ku = ta > ba ? ba / ta : 1, kv = ta > ba ? 1 : ta / ba;   // covering the box
+        ku /= crop[0];
+        kv /= crop[0];
+        float cu = Math.max(ku / 2, Math.min(1 - ku / 2, crop[1])), cv = Math.max(kv / 2, Math.min(1 - kv / 2, crop[2]));
+        return new float[]{cu - ku / 2, cv - kv / 2, cu + ku / 2, cv + kv / 2};
+    }
+
+    static void drawPlaced(Canvas c, Images.Tex t, float x0, float y0, float w, float h, float[] crop, int tint, int layer) {
+        float[] uv = cropUV(t, w, h, crop);
+        c.image(t.id(), x0, y0, x0 + w, y0 + h, uv[0], uv[1], uv[2], uv[3], tint, layer);
+    }
+
     /** Fills the screen with the wallpaper; {@code dim} darkens it (behind a call). */
     static void paintWallpaper(Canvas c, float w, float h, boolean dim) {
         Wallpaper wp = wallpaper();
-        c.gradient(0, 0, w, h, dim ? dark(wp.top()) : wp.top(), wp.bottom(), 0);
         Images.Tex t = customWallpaper() ? wallpaperImage() : null;
-        if (t != null) PhotosApp.cropped(c, t, 0, 0, w, h, dim ? 0xFF7A7A7A : 0xFFD0D0D0, 0);   // a little darker, for white text
+        // the colour wallpaper goes one step behind a picture (it shows through see-through parts); at the
+        // same depth the two fought, and the colour could cover the picture
+        c.gradient(0, 0, w, h, dim ? dark(wp.top()) : wp.top(), wp.bottom(), t != null ? -1 : 0);
+        if (t != null) drawPlaced(c, t, 0, 0, w, h, crop(PhoneConfig.wallpaperFile), dim ? 0xFF7A7A7A : 0xFFD0D0D0, 0);   // a little darker, for white text
     }
 }

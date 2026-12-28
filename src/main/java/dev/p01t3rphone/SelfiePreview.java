@@ -21,7 +21,6 @@ import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
 import net.minecraft.client.renderer.feature.FeatureRenderDispatcher;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
-import net.minecraft.client.renderer.texture.AbstractTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
 import net.minecraft.util.Util;
@@ -35,7 +34,7 @@ import org.joml.Vector3f;
  * lens, so your arm comes in from the bottom corner like a real selfie. Drawn each frame into its own texture
  * (where the game draws the inventory's player) and shown on the phone flipped like a mirror.
  */
-public final class SelfiePreview extends AbstractTexture {
+public final class SelfiePreview {
     static final Identifier ID = Identifier.fromNamespaceAndPath("p01t3rphone", "selfie_preview");
     static final int SIZE = 512;
     private static final float FOV = 90F;
@@ -49,7 +48,6 @@ public final class SelfiePreview extends AbstractTexture {
     /** The phone is in the left hand (the preview's arm is the left one). */
     public static boolean leftArm;
 
-    private static SelfiePreview instance;
     private static GpuTexture color, depth;
     private static GpuTextureView colorView, depthView;
     private static final Projection projection = new Projection();
@@ -108,12 +106,28 @@ public final class SelfiePreview extends AbstractTexture {
             // you sit a little to that side of the middle, so the arm reaches the corner at its own length
             leftArm = HeldRender.oneHand() == net.minecraft.world.entity.HumanoidArm.LEFT;
             float sd = leftArm ? -1 : 1;   // your right side is towards -x
-            Vector3f cam = new Vector3f(-0.30F * sd, eyeY + 0.10F, 1.0F);
-            Vector3f aim = new Vector3f(0.12F * sd, eyeY - 0.15F, 0);
+            // the selfie stick: 1 is the phone in your hand, up to 4 blocks out (and a little higher), but never
+            // through a wall: it stops short of whatever's in the way
+            float stick = CameraApp.stick();
+            if (stick > 1.01F) stick = clear(mc, player, pt, stick, sd, eyeY);
+            float ext = (stick - 1) / 3F;   // 0 in hand .. 1 all the way out
+            Vector3f cam = new Vector3f(-(0.30F + 0.12F * (stick - 1)) * sd, eyeY + 0.10F + 0.30F * (stick - 1), stick);
+            Vector3f aim = new Vector3f(0.20F * sd * (1 - ext), eyeY - 0.15F - 0.35F * ext, 0);   // aimed past you, so you sit to the side
+            // dragged on the phone: the phone slid sideways or up and down, still facing the same way (you off to
+            // one side for a group selfie); further on a longer stick
+            if (CameraApp.selfiePanX != 0 || CameraApp.selfiePanY != 0) {
+                Vector3f side = new Vector3f(aim).sub(cam).cross(0, 1, 0).normalize();
+                float ox = CameraApp.selfiePanX * (0.35F + 0.55F * (stick - 1)), oy = CameraApp.selfiePanY * (0.25F + 0.25F * (stick - 1));
+                cam.fma(ox, side).add(0, oy, 0);
+                aim.fma(ox, side).add(0, oy, 0);
+            }
             if (state instanceof LivingEntityRenderState l) {
                 l.bodyRot = 0F;
-                l.yRot = Math.max(-70F, Math.min(70F, Mth.wrapDegrees(yaw - camYaw)));   // where you're really looking
-                l.xRot = Math.max(-50F, Math.min(50F, pitch));
+                // looking into the lens, turning a little with where you really look
+                float toCamYaw = (float) Math.toDegrees(Math.atan2(-cam.x, cam.z));
+                float toCamPitch = (float) -Math.toDegrees(Math.atan2(cam.y - eyeY, Math.hypot(cam.x, cam.z)));
+                l.yRot = Math.max(-70F, Math.min(70F, toCamYaw + 0.2F * Mth.wrapDegrees(yaw - camYaw)));
+                l.xRot = Math.max(-50F, Math.min(50F, toCamPitch + 0.2F * pitch));
                 l.boundingBoxWidth /= l.scale;
                 l.boundingBoxHeight /= l.scale;
                 l.scale = 1F;
@@ -125,6 +139,11 @@ public final class SelfiePreview extends AbstractTexture {
             float near = 0.5F, edge = 0.85F * near * (float) Math.tan(Math.toRadians(FOV / 2));
             Vector3f hand = new Vector3f(cam).fma(near, f).fma(-edge * sd, r).fma(-edge, u);
             Vector3f shoulder = new Vector3f(-5 * PX * sd, 22 * PX, 0);
+            // on the stick, the hand holds its end, an arm's length out towards the phone
+            float onStick = Math.max(0, Math.min(1, (stick - 1) / 0.35F));
+            Vector3f toCam = new Vector3f(cam).sub(shoulder).normalize();
+            Vector3f stickHand = new Vector3f(shoulder).fma(0.62F, toCam);
+            if (onStick > 0) hand.lerp(stickHand, onStick);
             Vector3f d = new Vector3f(hand).sub(shoulder);
             armLength = Math.max(0.9F, Math.min(1.6F, d.length() / (10 * PX)));
             d.normalize();
@@ -136,7 +155,7 @@ public final class SelfiePreview extends AbstractTexture {
             net.minecraft.world.phys.Vec3 feet = player.getPosition(pt);
             SelfieWorld.update(mc.level, player.blockPosition());
 
-            projection.setupPerspective(0.05F, 64F, FOV, SIZE, SIZE);
+            projection.setupPerspective(0.05F, 192F, FOV, SIZE, SIZE);
             RenderSystem.setProjectionMatrix(projectionBuffer.getBuffer(projection), ProjectionType.PERSPECTIVE);
             modelView.pushMatrix();
             pushed = true;
@@ -149,12 +168,29 @@ public final class SelfiePreview extends AbstractTexture {
             ps.rotate(new org.joml.Quaternionf().rotationY((float) Math.toRadians(camYaw)));   // the world, turned to the phone's frame
             BlockPos a = SelfieWorld.anchor();
             if (a != null) SelfieWorld.submit(ps, storage, (float) (a.getX() - feet.x), (float) (a.getY() - feet.y), (float) (a.getZ() - feet.z));
+            // other players nearby, where they really are
+            for (net.minecraft.client.player.AbstractClientPlayer o : mc.level.players()) {
+                if (o == player || o.isSpectator() || o.isInvisible()) continue;
+                net.minecraft.world.phys.Vec3 at = o.getPosition(pt).subtract(feet);
+                if (at.lengthSqr() > 64 * 64) continue;
+                EntityRenderState os = mc.getEntityRenderDispatcher().getRenderer(o).createRenderState(o, pt);
+                os.shadowPieces.clear();
+                os.outlineColor = 0;
+                os.nameTag = null;   // no floating names in the photo
+                mc.getEntityRenderDispatcher().submit(os, new CameraRenderState(), at.x, at.y, at.z, ps, storage);
+            }
             ps.popPose();
+            if (onStick > 0.05F) {   // the stick, from your hand to just behind the lens
+                BlockPos bp = player.blockPosition();
+                int light = mc.level.getBrightness(net.minecraft.world.level.LightLayer.SKY, bp) << 20 | mc.level.getBrightness(net.minecraft.world.level.LightLayer.BLOCK, bp) << 4;
+                Vector3f from = new Vector3f(stickHand).sub(cam), to = new Vector3f(toCam).mul(-0.15F);
+                SelfieWorld.stick(ps, storage, from, to, 0.022F, light);
+            }
             posing = true;
             try {
                 mc.getEntityRenderDispatcher().submit(state, new CameraRenderState(), -cam.x, -cam.y, -cam.z, ps, storage);
                 try (FeatureRenderDispatcher.PreparedFrame frame = features.prepareFrame(storage)) {
-                    try (RenderPass pass = device.createCommandEncoder().createRenderPass(() -> "p01t3rphone selfie", colorView, Optional.empty(), depthView, OptionalDouble.empty())) {
+                    try (RenderPass pass = Platform.P.pass(() -> "p01t3rphone selfie", colorView, depthView)) {
                         RenderSystem.bindDefaultUniforms(pass);
                         FeatureRenderDispatcher.renderAllFeatures(pass, frame);
                     }
@@ -162,13 +198,7 @@ public final class SelfiePreview extends AbstractTexture {
             } finally {
                 posing = false;
             }
-            if (instance == null) {
-                instance = new SelfiePreview();
-                mc.getTextureManager().register(ID, instance);
-            }
-            instance.texture = color;
-            instance.textureView = colorView;
-            instance.sampler = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR);
+            Platform.P.external(ID, colorView, RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
             ready = true;
         } catch (Throwable t) {
             ready = false;
@@ -182,6 +212,26 @@ public final class SelfiePreview extends AbstractTexture {
     }
 
     /**
+     * How far the stick can reach before hitting a block, from your eyes towards where the phone would be (the
+     * phone's frame turned into the world's, the way the world is turned the other way when drawn).
+     */
+    private static float clear(Minecraft mc, LocalPlayer player, float pt, float stick, float sd, float eyeY) {
+        try {
+            double yaw = Math.toRadians(Float.isNaN(camYaw) ? player.getViewYRot(pt) : camYaw);
+            float lx = -(0.30F + 0.12F * (stick - 1)) * sd, ly = eyeY + 0.10F + 0.30F * (stick - 1), lz = stick;
+            double wx = lx * Math.cos(yaw) - lz * Math.sin(yaw), wz = lx * Math.sin(yaw) + lz * Math.cos(yaw);
+            net.minecraft.world.phys.Vec3 feet = player.getPosition(pt), eye = feet.add(0, eyeY, 0), to = feet.add(wx, ly, wz);
+            var hit = mc.level.clip(new net.minecraft.world.level.ClipContext(eye, to, net.minecraft.world.level.ClipContext.Block.VISUAL,
+                    net.minecraft.world.level.ClipContext.Fluid.NONE, player));
+            if (hit.getType() == net.minecraft.world.phys.HitResult.Type.MISS) return stick;
+            double len = eye.distanceTo(to), free = eye.distanceTo(hit.getLocation()) - 0.3;
+            return (float) Math.max(1, Math.min(stick, stick * free / len));
+        } catch (Throwable t) {
+            return stick;
+        }
+    }
+
+    /**
      * Copies the picture as the phone shows it (flipped like a mirror) into an image for {@code done}, once the
      * graphics card has it. False if there's no picture yet.
      */
@@ -191,7 +241,7 @@ public final class SelfiePreview extends AbstractTexture {
             GpuDevice device = RenderSystem.getDevice();
             int bs = color.getFormat().blockSize();
             var buffer = device.createBuffer(() -> "p01t3rphone selfie photo", 9, (long) SIZE * SIZE * bs);
-            device.createCommandEncoder().copyTextureToBuffer(color, buffer, 0L, () -> {
+            Platform.P.readBack(color, buffer, () -> {
                 com.mojang.blaze3d.platform.NativeImage img = new com.mojang.blaze3d.platform.NativeImage(SIZE, SIZE, false);
                 try (var read = buffer.map(true, false)) {
                     for (int y = 0; y < SIZE; y++)
@@ -203,7 +253,7 @@ public final class SelfiePreview extends AbstractTexture {
                     buffer.close();
                 }
                 done.accept(img);
-            }, 0);
+            });
             return true;
         } catch (Throwable t) {
             Phone.LOG.warn("Couldn't take the selfie: {}", t.toString());
@@ -211,11 +261,4 @@ public final class SelfiePreview extends AbstractTexture {
         }
     }
 
-    @Override
-    public void close() {
-        // the textures are kept for the next selfie; nothing here owns them
-        texture = null;
-        textureView = null;
-        ready = false;
-    }
 }

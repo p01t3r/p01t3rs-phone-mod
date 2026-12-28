@@ -44,6 +44,21 @@ final class LockScreen {
             y += 25;
             shown++;
         }
+        for (Banners.LockItem n : Banners.lockScreen()) {   // other notifications (joins, the timer)
+            if (y + 24 > H - 16 || shown >= 5) break;
+            c.round(4, y, W - 4, y + 22, 2, 0xFF2C2C32, 2);
+            float tx = 8;
+            if (n.face() != null) {
+                c.face(People.skin(n.face()), 7, y + 3, 16, 3);
+                tx = 27;
+            }
+            String when = PhoneUI.fit(c, ago(n.when()), 30);
+            c.text(when, W - 7 - c.width(when), y + 3, 0xFF8E8E96);
+            c.text(PhoneUI.fit(c, n.title(), W - 12 - tx - c.width(when)), tx, y + 3, 0xFFFFFFFF);
+            c.text(PhoneUI.fit(c, n.text(), W - 6 - tx), tx, y + 12, 0xFFB4B4BA);
+            y += 25;
+            shown++;
+        }
         if (VoiceBridge.incoming != null) {
             String s = PhoneUI.fit(c, VoiceBridge.incoming.from() + " is calling", W - 10);
             c.round(4, y, W - 4, y + 14, 2, 0xFF1E7A3A, 2);
@@ -57,6 +72,11 @@ final class LockScreen {
         c.text(hint, Math.round((W - c.width(hint)) / 2F), H - 11, ink);
     }
 
+    private static String ago(long when) {
+        long m = (System.currentTimeMillis() - when) / 60000;
+        return m < 1 ? "now" : m < 60 ? m + "m" : (m / 60) + "h";
+    }
+
     static void lock() {
         if (locked) return;
         locked = true;
@@ -67,6 +87,8 @@ final class LockScreen {
     static void unlock() {
         if (!locked) return;
         locked = false;
+        Banners.unlocked();   // seen
+        PhoneUI.slideAway(PhoneUI.page, true);   // the lock screen slides up, uncovering the phone
         PhoneUI.clickSound();
     }
 }
