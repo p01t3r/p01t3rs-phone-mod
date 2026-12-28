@@ -25,6 +25,27 @@ dependencies {
     // Essential and Simple Voice Chat are used only through reflection at runtime: no build dependency
 }
 
+// One jar for 26.3 and 26.4: the shared code and the 26.3 layer build with Loom against 26.3; the 26.4 layer is
+// compiled on its own against 26.4.1's jars (see mc264_classpath in gradle.properties). The mod picks the layer
+// for the running game at start-up.
+sourceSets {
+    main { java { srcDirs += 'src/v263/java' } }
+    v264 { java { srcDirs = ['src/v264/java'] } }
+}
+
+configurations { v264Libs }
+
+dependencies {
+    if (project.hasProperty('mc264_classpath')) {
+        v264Libs files(project.mc264_classpath.split(File.pathSeparator))
+    }
+}
+
+tasks.named('compileV264Java') {
+    enabled = project.hasProperty('mc264_classpath')
+    classpath = configurations.v264Libs + sourceSets.main.output + sourceSets.main.compileClasspath   // 26.4 first, so its classes win
+}
+
 tasks.withType(JavaCompile).configureEach {
     it.options.release = 21
     it.options.encoding = 'UTF-8'
@@ -35,6 +56,7 @@ java {
 }
 
 jar {
+    from(sourceSets.v264.output)
     inputs.property 'archivesName', project.base.archivesName
     from('LICENSE') {
         rename { "${it}_${inputs.properties.archivesName}" }
