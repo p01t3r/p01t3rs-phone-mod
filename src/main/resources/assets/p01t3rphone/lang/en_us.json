@@ -3,5 +3,6 @@
   "key.p01t3rphone.hold": "Hold phone",
   "key.p01t3rphone.look": "Look around while holding phone",
   "key.p01t3rphone.landscape": "Turn phone sideways",
-  "key.p01t3rphone.hand": "Switch hand (left, both, right)"
+  "key.p01t3rphone.hand": "Switch hand (left, both, right)",
+  "key.p01t3rphone.play": "Play mode (phone in off hand)"
 }
