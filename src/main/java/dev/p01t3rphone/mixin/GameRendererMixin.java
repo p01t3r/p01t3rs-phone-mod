@@ -29,7 +29,7 @@ public abstract class GameRendererMixin {
             target = "Lnet/minecraft/client/renderer/GameRenderer;bobView(Lnet/minecraft/client/renderer/state/level/CameraRenderState;Lcom/mojang/blaze3d/vertex/PoseStack;)V"))
     private void p01t3rphone$steady(GameRenderer self, CameraRenderState cameraState, com.mojang.blaze3d.vertex.PoseStack poseStack) {
         float bob = cameraState.entityRenderState.bob;
-        if (HeldRender.visible()) cameraState.entityRenderState.bob = bob * (1 - dev.p01t3rphone.PhoneConfig.steadyHold / 100F);
+        if (HeldRender.visible()) cameraState.entityRenderState.bob = bob * HeldRender.sway();
         try {
             bobView(cameraState, poseStack);
         } finally {

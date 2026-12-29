@@ -14,6 +14,7 @@ public abstract class MinecraftMixin {
     @Inject(method = "renderFrame", at = @At("TAIL"))
     private void p01t3rphone$frameDone(boolean advance, CallbackInfo ci) {
         dev.p01t3rphone.CameraApp.frameDone();
+        dev.p01t3rphone.PhoneShot.frameDone();
     }
 
     @Inject(method = "pauseIfInactive", at = @At("HEAD"), cancellable = true)

@@ -21,7 +21,41 @@ public abstract class FirstPersonRendererMixin {
     private void p01t3rphone$holdPhone(float partialTicks, PoseStack poseStack, SubmitNodeCollector out, PlayerRenderState playerState,
                                        FirstPersonHandsAndItemsRenderState state, CallbackInfo ci) {
         if (!HeldRender.visible()) return;
+        HumanoidArm free = HeldRender.oneHand();
+        if (free != null && free != net.minecraft.client.Minecraft.getInstance().options.mainHand().get() && !HeldRender.selfie()) {
+            // phone in the off hand: the game draws your main hand and its item exactly as usual; the phone is added after
+            state.handRenderSelection = net.minecraft.client.renderer.state.level.FirstPersonHandsAndItemsRenderState.HandRenderSelection.RENDER_MAIN_HAND_ONLY;
+            p01t3rphone$phoneAfter = true;
+            // SteadyHold / Play mode: the main hand sways only as much as the phone does
+            p01t3rphone$xBob = state.xBob;
+            p01t3rphone$yBob = state.yBob;
+            float keep = HeldRender.sway();
+            state.xBob = state.viewXRot - (state.viewXRot - state.xBob) * keep;
+            state.yBob = state.viewYRot - (state.viewYRot - state.yBob) * keep;
+            return;
+        }
         ci.cancel();   // no main- or off-hand items while the phone is out
+        p01t3rphone$drawPhone(partialTicks, poseStack, out, playerState, state);
+    }
+
+    @org.spongepowered.asm.mixin.Unique
+    private boolean p01t3rphone$phoneAfter;
+    @org.spongepowered.asm.mixin.Unique
+    private float p01t3rphone$xBob, p01t3rphone$yBob;
+
+    @Inject(method = "submitHandsWithItems", at = @At("RETURN"))
+    private void p01t3rphone$phoneAfterHand(float partialTicks, PoseStack poseStack, SubmitNodeCollector out, PlayerRenderState playerState,
+                                            FirstPersonHandsAndItemsRenderState state, CallbackInfo ci) {
+        if (!p01t3rphone$phoneAfter) return;
+        p01t3rphone$phoneAfter = false;
+        state.xBob = p01t3rphone$xBob;
+        state.yBob = p01t3rphone$yBob;
+        p01t3rphone$drawPhone(partialTicks, poseStack, out, playerState, state);
+    }
+
+    @org.spongepowered.asm.mixin.Unique
+    private void p01t3rphone$drawPhone(float partialTicks, PoseStack poseStack, SubmitNodeCollector out, PlayerRenderState playerState,
+                                       FirstPersonHandsAndItemsRenderState state) {
         // a shader pack draws the hands twice (solid, then see-through): the phone once, in the first
         if (HeldRender.shaderHands() && HeldRender.drawnFrame == HeldRender.frame) return;
         HeldRender.drawnFrame = HeldRender.frame;
@@ -29,7 +63,7 @@ public abstract class FirstPersonRendererMixin {
         if (avatar == null) return;
         poseStack.pushPose();
         // same view sway vanilla applies before drawing the hands
-        float keep = 1 - dev.p01t3rphone.PhoneConfig.steadyHold / 100F;   // SteadyHold takes the sway away
+        float keep = HeldRender.sway();   // SteadyHold takes the sway away (Play mode: all of it)
         poseStack.rotateDegrees(Axis.XP, (state.viewXRot - state.xBob) * 0.1F * keep);
         poseStack.rotateDegrees(Axis.YP, (state.viewYRot - state.yBob) * 0.1F * keep);
         HeldRender.tremble(poseStack);   // hurt: shaking hands

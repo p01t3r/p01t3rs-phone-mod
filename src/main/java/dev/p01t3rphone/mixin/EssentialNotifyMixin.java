@@ -16,7 +16,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(targets = "gg.essential.network.connectionmanager.handler.chat.ServerChatChannelMessagePacketHandler$NotificationHandler", remap = false)
 public abstract class EssentialNotifyMixin {
     @Inject(method = "accept(Ljava/lang/String;)V", at = @At("HEAD"), cancellable = true, require = 0)
-    private void p01t3rphone$quietWhilePhoneOut(String name, CallbackInfo ci) {
-        if (Phone.held()) ci.cancel();
+    private void p01t3rphone$quiet(String name, CallbackInfo ci) {
+        ci.cancel();   // Essential's own message pop-up and sound, always: the phone's notifications take their place
     }
 }

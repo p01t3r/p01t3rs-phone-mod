@@ -29,7 +29,7 @@ public abstract class PlayerModelMixin {
                 return;
             }
             // selfie photo: the arm reaching out to the camera (the phone), a little up; the other as usual
-            arm.xRot = -1.85F;
+            arm.xRot = -1.85F + dev.p01t3rphone.SelfiePreview.armTilt;   // up or down with where you look
             arm.yRot = left ? -0.1F : 0.1F;
             arm.zRot = 0F;
             return;
