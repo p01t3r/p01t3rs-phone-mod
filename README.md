@@ -91,3 +91,7 @@ The code is in three parts: `src/main` runs on both versions, `src/v263` and `sr
 ## License
 
 [MIT](LICENSE) © 2026 p01t3r
+
+## Credits
+
+- Emojis by Nokli and Kudzus
