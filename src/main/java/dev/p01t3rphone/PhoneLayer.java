@@ -31,7 +31,12 @@ public final class PhoneLayer extends RenderLayer<AvatarRenderState, PlayerModel
     @Override
     public void submit(PoseStack ps, SubmitNodeCollector out, int light, AvatarRenderState state, float yRot, float xRot) {
         if (!(state instanceof PhoneHolder h) || !h.p01t3rphone$holding()) return;
-        if (h.p01t3rphone$selfie()) return;   // selfie: the phone is the camera, so it isn't in the picture
+        if (h.p01t3rphone$selfie()) {
+            if (dev.p01t3rphone.SelfiePreview.posing) return;   // in the selfie itself the phone is the camera, so it isn't in the picture
+            // seen from outside (F5): out in that hand, on the selfie stick if it's out
+            selfie(ps, out, light, HeldRender.oneHand() == net.minecraft.world.entity.HumanoidArm.LEFT, CameraApp.stick());
+            return;
+        }
         if (h.p01t3rphone$hand() != 1) {   // in one hand
             oneHand(ps, out, light, h.p01t3rphone$hand() == 0, h.p01t3rphone$landscape());
             return;
@@ -80,14 +85,19 @@ public final class PhoneLayer extends RenderLayer<AvatarRenderState, PlayerModel
      * Selfie: in the outstretched right hand, square across the end of the arm, screen turned back along the arm
      * toward the face and the top edge pointing up. In the arm's own space (y runs down the arm to the hand).
      */
-    private void selfie(PoseStack ps, SubmitNodeCollector out, int light) {
+    private void selfie(PoseStack ps, SubmitNodeCollector out, int light, boolean left, float stick) {
         ps.pushPose();
-        getParentModel().rightArm.translateAndRotate(ps);
+        (left ? getParentModel().leftArm : getParentModel().rightArm).translateAndRotate(ps);
+        float ext = Math.max(0, stick - 1);   // the stick out past the hand, in blocks
+        if (ext > 0.02F) {   // from the hand along the arm, the phone at its end
+            SelfieWorld.stick(ps, out, new org.joml.Vector3f(0, 10 / 16F, 0), new org.joml.Vector3f(0, 10 / 16F + ext, 0), 0.03F, light);
+            ps.translate(0, ext, 0);
+        }
         Matrix4f m = new Matrix4f(
                 -1, 0, 0, 0,                                     // phone's x
                 0, 0, -1, 0,                                     // phone's top edge: up when the arm points ahead
                 0, -1, 0, 0,                                     // screen: back along the arm, toward the face
-                -1 / 16F, 11 / 16F, -SELFIE_SCALE * 0.3F, 1);    // the hand holds the lower part
+                (left ? 1 : -1) / 16F, 11 / 16F, -SELFIE_SCALE * 0.3F, 1);    // the hand holds the lower part
         ps.mulPose(m);
         ps.scale(SELFIE_SCALE, SELFIE_SCALE, SELFIE_SCALE);
         PhoneItem.submit(ps, out, light);

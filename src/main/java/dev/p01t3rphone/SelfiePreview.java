@@ -54,7 +54,9 @@ public final class SelfiePreview {
     private static ProjectionMatrixBuffer projectionBuffer;
     private static final SubmitNodeStorage storage = new SubmitNodeStorage();
     private static boolean warned;
-    private static float camYaw = Float.NaN;
+    private static float camYaw = Float.NaN, camPitch;
+    /** How far the phone has swung up (-) or down (+) with where you look, in radians (the arm follows it in F5). */
+    public static float armTilt;
     private static long lastAt;
 
     private SelfiePreview() {
@@ -90,7 +92,11 @@ public final class SelfiePreview {
             // The phone is held steady: it turns after you, slowly, so your head turns when you look around.
             float pt = mc.getDeltaTracker().getGameTimeDeltaPartialTick(true);
             float yaw = player.getViewYRot(pt), pitch = player.getXRot(pt);
-            if (Float.isNaN(camYaw) || Util.getMillis() - lastAt > 500) camYaw = yaw;
+            if (Float.isNaN(camYaw) || Util.getMillis() - lastAt > 500) {
+                camYaw = yaw;
+                camPitch = pitch;
+            }
+            camPitch += (pitch - camPitch) * 0.15F;   // up and down follows too, smoothly
             float behind = Mth.wrapDegrees(yaw - camYaw);
             camYaw += behind * 0.06F;
             behind = Mth.wrapDegrees(yaw - camYaw);
@@ -120,6 +126,17 @@ public final class SelfiePreview {
                 float ox = CameraApp.selfiePanX * (0.35F + 0.55F * (stick - 1)), oy = CameraApp.selfiePanY * (0.25F + 0.25F * (stick - 1));
                 cam.fma(ox, side).add(0, oy, 0);
                 aim.fma(ox, side).add(0, oy, 0);
+            }
+            // looking up or down swings the phone up or down round your head (look down: it's lower, looking up at you)
+            float tilt = (float) Math.toRadians(Math.max(-55F, Math.min(55F, camPitch * 0.8F)));
+            armTilt = tilt;
+            if (Math.abs(tilt) > 1e-4F) {
+                float cs = Mth.cos(tilt), sn = Mth.sin(tilt);
+                for (Vector3f v : new Vector3f[]{cam, aim}) {
+                    float dy = v.y - eyeY, dz = v.z;
+                    v.y = eyeY + dy * cs - dz * sn;
+                    v.z = dy * sn + dz * cs;
+                }
             }
             if (state instanceof LivingEntityRenderState l) {
                 l.bodyRot = 0F;
@@ -168,16 +185,22 @@ public final class SelfiePreview {
             ps.rotate(new org.joml.Quaternionf().rotationY((float) Math.toRadians(camYaw)));   // the world, turned to the phone's frame
             BlockPos a = SelfieWorld.anchor();
             if (a != null) SelfieWorld.submit(ps, storage, (float) (a.getX() - feet.x), (float) (a.getY() - feet.y), (float) (a.getZ() - feet.z));
-            // other players nearby, where they really are
-            for (net.minecraft.client.player.AbstractClientPlayer o : mc.level.players()) {
-                if (o == player || o.isSpectator() || o.isInvisible()) continue;
+            // other players, mobs, items and the rest nearby, where they really are
+            int drawn = 0;
+            for (net.minecraft.world.entity.Entity o : mc.level.entitiesForRendering()) {
+                if (o == player || o.isSpectator() || o.isInvisible() || drawn >= 200) continue;
                 net.minecraft.world.phys.Vec3 at = o.getPosition(pt).subtract(feet);
                 if (at.lengthSqr() > 64 * 64) continue;
-                EntityRenderState os = mc.getEntityRenderDispatcher().getRenderer(o).createRenderState(o, pt);
-                os.shadowPieces.clear();
-                os.outlineColor = 0;
-                os.nameTag = null;   // no floating names in the photo
-                mc.getEntityRenderDispatcher().submit(os, new CameraRenderState(), at.x, at.y, at.z, ps, storage);
+                drawn++;
+                try {
+                    EntityRenderState os = mc.getEntityRenderDispatcher().getRenderer(o).createRenderState(o, pt);
+                    os.shadowPieces.clear();
+                    os.outlineColor = 0;
+                    os.nameTag = null;   // no floating names in the photo
+                    mc.getEntityRenderDispatcher().submit(os, new CameraRenderState(), at.x, at.y, at.z, ps, storage);
+                } catch (Throwable t) {   // one odd modded entity shouldn't break the picture
+                    Phone.LOG.debug("Selfie couldn't draw {}: {}", o, t.toString());
+                }
             }
             ps.popPose();
             if (onStick > 0.05F) {   // the stick, from your hand to just behind the lens

@@ -83,8 +83,10 @@ final class ControlCentre {
             });
             return;
         }
-        int alpha = Math.round(0xCC * t);
-        c.fill(0, 0, W, H, alpha << 24, 10);
+        // a solid dark background once open (see-through, the apps behind came out patchy: some drawn under it,
+        // some hidden by it), fading in as it comes down
+        int alpha = Math.round(0xFF * t);
+        c.fill(0, 0, W, H, alpha << 24 | 0x0E0E10, 10);
         // anywhere outside the controls: put it away
         if (pull < 0) c.hit(0, 0, W, H, p -> close());
         float panelH = 110, top = 16 - (1 - t) * panelH;   // slides down from above the screen

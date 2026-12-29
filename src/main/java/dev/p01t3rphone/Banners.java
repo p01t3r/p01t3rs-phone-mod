@@ -59,6 +59,7 @@ final class Banners {
         Long prev = seen.get(channel);
         if (prev != null && msgId <= prev) return;
         seen.put(channel, msgId);
+        if (sender != null && sender.equals(EssentialBridge.me)) return;   // your own message (typed, or sent by an app): no notification
         MineFinder.Tag mf = MineFinder.parse(text);
         if (mf != null && !mf.kind().equals("req")) return;   // MineFinder's behind-the-scenes messages: no banner
         if (mf != null) text = MineFinder.clean(text);
@@ -67,7 +68,7 @@ final class Banners {
         if (Phone.held() && PhoneUI.page == PhoneUI.Page.CHAT && PhoneUI.chatId == channel) return;   // you're looking at it
         Sfx.notify(1.0F);   // the chosen notification sound
         if (!PhoneConfig.banners) return;
-        String title = sender == null ? "Message" : People.name(sender);
+        String title = sender == null ? "Message" : People.name(sender) + (group && Mentions.mentionsMe(text) ? " mentioned you" : "");
         if (group) {
             for (EssentialBridge.Chat c : EssentialBridge.chats) if (c.id() == channel) title = title + " \u00b7 " + c.title();
         }

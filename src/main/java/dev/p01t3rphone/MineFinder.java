@@ -36,11 +36,30 @@ import net.minecraft.ChatFormatting;
  * status lines instead of showing the code.
  */
 final class MineFinder {
-    private static final Pattern TAG = Pattern.compile("⟦mf:([a-z]+):([^⟧]*)⟧");
+    private static final Pattern TAG = Pattern.compile("⟦mf:([a-z]+):([^⟧]*)⟧");   // the old way (before 1.54)
+    // system messages: "{minefinder} answered: " then the code written in Braille, which has no letters for Essential's
+    // word filter to star out (it starred whole codes before), and reads plainly as the phone's own message
+    private static final Pattern SYS = Pattern.compile("\\{(minefinder|chess)\\}([^\u2800-\u28FF]*)([\u2800-\u28FF]+)");
+
+    /** A system message: {@code {app} label: code}. */
+    static String sys(String app, String label, String payload) {
+        StringBuilder b = new StringBuilder("{").append(app).append("} ").append(label).append(": ");
+        for (char ch : payload.toCharArray()) b.append((char) (0x2800 + (ch & 0xFF)));
+        return b.toString();
+    }
+
+    private static Tag fromPayload(String payload, String label) {
+        String[] k = payload.split(":", 2);
+        if (k.length < 2 || !k[0].matches("[a-z]+")) return null;
+        String[] a = k[1].split(":");
+        if (a.length == 0 || !a[0].matches("[a-z0-9]{4,12}")) return null;
+        return new Tag(k[0], a[0], a, label, "mf");
+    }
     private static final long DAY = 24 * 3600;
     private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("p01t3rphone_minefinder.properties");
 
-    record Tag(String kind, String id, String[] args, String before) {
+    /** {@code app}: "mf" for MineFinder, "ch" for chess with a friend (see ChessOnline). */
+    record Tag(String kind, String id, String[] args, String before, String app) {
     }
 
     static final class Session {
@@ -96,18 +115,31 @@ final class MineFinder {
     // ------------------------------------------------------------------ tags
 
     static Tag parse(String text) {
+        if (text != null && text.indexOf('{') >= 0) {   // "{minefinder} answered: ⠎⠑⠁⠇..." (the code in Braille)
+            Matcher s = SYS.matcher(text);
+            if (s.find()) {
+                StringBuilder payload = new StringBuilder();
+                for (char ch : s.group(3).toCharArray()) payload.append((char) (ch - 0x2800));
+                String label = s.group(2).trim();
+                if (label.endsWith(":")) label = label.substring(0, label.length() - 1).trim();
+                return s.group(1).equals("chess") ? ChessOnline.fromPayload(payload.toString(), label) : fromPayload(payload.toString(), label);
+            }
+        }
+        Tag ch = ChessOnline.parse(text);
+        if (ch != null) return ch;
         if (text == null || !text.contains("⟦mf:")) return null;
         Matcher m = TAG.matcher(text);
         if (!m.find()) return null;
         String[] a = m.group(2).split(":");
         if (a.length == 0 || !a[0].matches("[a-z0-9]{4,12}")) return null;
-        return new Tag(m.group(1), a[0], a, text.substring(0, m.start()).trim());
+        return new Tag(m.group(1), a[0], a, text.substring(0, m.start()).trim(), "mf");
     }
 
     /** Text for the chat list, banners and quotes: no codes. */
     static String clean(String text) {
         Tag t = parse(text);
         if (t == null) return text;
+        if (t.app.equals("ch")) return ChessOnline.clean(t);
         return switch (t.kind) {
             case "req" -> "wants to see how similar you are (MineFinder)";
             case "acc" -> "Accepted MineFinder";
@@ -119,6 +151,7 @@ final class MineFinder {
 
     /** A short line shown instead of a bubble, or null to show a bubble (requests), or "" to hide it. */
     static String statusLine(Msg m, Tag t) {
+        if (t.app.equals("ch")) return ChessOnline.statusLine(m, t);
         String who = m.mine() ? "You" : People.name(m.sender());
         return switch (t.kind) {
             case "req" -> null;
@@ -131,12 +164,15 @@ final class MineFinder {
 
     /** The words in a request bubble. */
     static String requestText(Msg m) {
+        Tag t = parse(m.text());
+        if (t != null && t.app.equals("ch")) return ChessOnline.requestText(m);
         return m.mine() ? "You asked to see how similar you are · MineFinder"
                 : People.name(m.sender()) + " wants to see how similar you are · MineFinder";
     }
 
     /** The button under a request bubble: Accept/Decline, Open, or none. */
     static String[] requestButtons(Tag t) {
+        if (t.app.equals("ch")) return ChessOnline.requestButtons(t);
         Session s = sessions.get(t.id);
         if (s == null) return null;
         if (s.declined || s.expired()) return null;
@@ -170,7 +206,7 @@ final class MineFinder {
         s.time = now();
         sessions.put(s.id, s);
         String me = Minecraft.getInstance().player != null ? Minecraft.getInstance().player.getName().getString() : "Someone";
-        send(s, me + " wants to see how similar you are! Open MineFinder on the phone to answer. ⟦mf:req:" + s.id + ":" + s.time + "⟧");
+        send(s, sys("minefinder", me + " wants to see how similar you are (open MineFinder on the phone)", "req:" + s.id + ":" + s.time));
         save();
         PhoneUI.toast("Request sent");
         openSession(s);
@@ -186,7 +222,7 @@ final class MineFinder {
         if (!HomeScreen.installed("minefinder")) HomeScreen.setInstalled("minefinder", true);   // answering puts the app on your phone
         if (!s.accepted && !s.mine) {
             s.accepted = true;
-            send(s, "Accepted ⟦mf:acc:" + id + "⟧");
+            send(s, sys("minefinder", "accepted", "acc:" + id));
             save();
         }
         openSession(s);
@@ -196,7 +232,7 @@ final class MineFinder {
         Session s = sessions.get(id);
         if (s == null || s.mine || s.declined) return;
         s.declined = true;
-        send(s, "Declined ⟦mf:dec:" + id + "⟧");
+        send(s, sys("minefinder", "declined", "dec:" + id));
         save();
         PhoneUI.toast("Declined");
     }
@@ -229,7 +265,7 @@ final class MineFinder {
         RNG.nextBytes(b);
         s.salt = HexFormat.of().formatHex(b);
         s.sealSent = true;
-        send(s, "Answered ⟦mf:seal:" + s.id + ":" + seal(s.id, s.my, s.salt) + "⟧");
+        send(s, sys("minefinder", "answered", "seal:" + s.id + ":" + seal(s.id, s.my, s.salt)));
         save();
         step();
     }
@@ -294,7 +330,7 @@ final class MineFinder {
 
     private static void read(Chat c, Msg m) {
         Tag t = parse(m.text());
-        if (t == null) return;
+        if (t == null || !t.app.equals("mf")) return;
         boolean fromMe = m.mine();
         if (!fromMe && !c.with().equals(m.sender())) return;
         Session s = sessions.get(t.id);
@@ -360,7 +396,7 @@ final class MineFinder {
         for (Session s : sessions.values()) {
             if (s.my != null && s.salt != null && s.theirSeal != null && !s.revSent && !s.declined) {
                 s.revSent = true;
-                send(s, "⟦mf:rev:" + s.id + ":" + digits(s.my) + ":" + s.salt + "⟧");
+                send(s, sys("minefinder", "revealed", "rev:" + s.id + ":" + digits(s.my) + ":" + s.salt));
                 dirty = true;
             }
             if (s.done() && !s.seen) {
@@ -515,7 +551,8 @@ final class MineFinder {
         else {
             PhoneUI.backButton(c, "Back", MineFinder::back);
             String t = PhoneUI.fit(c, title, W - 60);
-            c.text(PhoneUI.bold(t), (W - c.width(t)) / 2F, 18, Theme.txt, 1);
+            var b = PhoneUI.bold(t);
+            c.text(b, (W - c.width(b)) / 2F, 18, Theme.txt, 1);
         }
         boolean searching = view == View.HOME || view == View.PICK || view == View.SHARE;
         if (searching) {
@@ -676,8 +713,9 @@ final class MineFinder {
         c.text(n, (W - c.width(n)) / 2F, cy, Theme.mut);
         for (int k = 0; k < 5; k++) c.fill(W / 2F - 14 + k * 6, cy + 10, W / 2F - 10 + k * 6, cy + 11, k <= i ? Theme.accent : Theme.line, 2);
         cy += 16;
-        for (String l : PhoneUI.wrap(q.text(), W - 12)) {
-            c.text(PhoneUI.bold(l), (W - c.width(l)) / 2F, cy, Theme.txt, 1);
+        for (String l : PhoneUI.wrap(q.text(), W - 12, true)) {
+            var b = PhoneUI.bold(l);
+            c.text(b, (W - c.width(b)) / 2F, cy, Theme.txt, 1);
             cy += 10;
         }
         cy += 4;
@@ -714,7 +752,8 @@ final class MineFinder {
         y += 22;
         int pct = score(s);
         String big = pct + "%";
-        c.text(PhoneUI.bold(big), cx - c.width(big), y, Theme.accent, 2);   // double size, so its width counts twice
+        var bb = PhoneUI.bold(big);
+        c.text(bb, cx - c.width(bb), y, Theme.accent, 2);   // double size, so its width counts twice
         y += 19;
         String lab = label(pct);
         c.text(lab, cx - c.width(lab) / 2F, y, Theme.txt);

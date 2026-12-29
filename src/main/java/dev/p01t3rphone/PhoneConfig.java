@@ -50,7 +50,9 @@ public final class PhoneConfig {
     /** How much walking bob and sway the held phone loses: 0 all of it kept, 100 none. */
     public static int steadyHold = 0;
     /** Look Around: a press turns it on and the next turns it off, instead of holding the key. */
-    public static boolean lookToggle = false;
+    public static boolean lookToggle = true;
+    /** Lite mode: less work in the background and fewer extras, for slower computers. */
+    public static boolean lite = false;
     /** Each game's best score. */
     public static final java.util.Map<String, Integer> bests = new java.util.HashMap<>();
     /** Apps on the home screen (comma separated ids); the rest are in the App Store. */
@@ -107,7 +109,8 @@ public final class PhoneConfig {
             hand = clamp(parse(p.getProperty("hand"), 1), 0, 2);
             snakeBest = Math.max(0, parse(p.getProperty("snakeBest"), 0));
             steadyHold = Math.max(0, Math.min(100, parse(p.getProperty("steadyHold"), 0)));
-            lookToggle = Boolean.parseBoolean(p.getProperty("lookToggle", "false"));
+            lookToggle = Boolean.parseBoolean(p.getProperty("lookToggleOn", "true"));
+            lite = Boolean.parseBoolean(p.getProperty("liteMode", "false"));   // a new key: on for everyone once, then as they set it
             bests.clear();
             for (String k : p.stringPropertyNames()) if (k.startsWith("best.")) bests.put(k.substring(5), Math.max(0, parse(p.getProperty(k), 0)));
             if (snakeBest > bests.getOrDefault("snake", 0)) bests.put("snake", snakeBest);
@@ -156,7 +159,8 @@ public final class PhoneConfig {
         p.setProperty("joinAlerts", joinAlerts);
         p.setProperty("paintRecent", paintRecent);
         p.setProperty("steadyHold", String.valueOf(steadyHold));
-        p.setProperty("lookToggle", String.valueOf(lookToggle));
+        p.setProperty("lookToggleOn", String.valueOf(lookToggle));
+        p.setProperty("liteMode", String.valueOf(lite));
         p.setProperty("iconNametag", String.valueOf(iconNametag));
         p.setProperty("iconChat", String.valueOf(iconChat));
         p.setProperty("iconTab", String.valueOf(iconTab));

@@ -7,6 +7,8 @@ import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Deque;
 import javax.imageio.ImageIO;
 import net.fabricmc.loader.api.FabricLoader;
@@ -40,6 +42,10 @@ final class PaintApp {
     // a colour of your own (from the wheel) instead of a dye: its hue / saturation / brightness, 0..1
     private static boolean useCustom;
     private static float hue, sat = 1, val = 1;
+    // recent colours (newest first, 20 at most), in a strip under the palette that scrolls sideways
+    private static final List<Integer> recent = new ArrayList<>();
+    private static boolean recentLoaded;
+    private static float recentScroll, recentMax, stripX0, stripX1, stripY0, stripY1;
     // zoom: how many times bigger than fitting, and where the view is (in screen pixels into the zoomed picture)
     private static final int[] ZOOMS = {1, 2, 3, 4, 6, 8, 12, 16};
     private static int zoomAt, panPx, panPy;
@@ -138,6 +144,7 @@ final class PaintApp {
         if (x < 0 || y < 0 || x >= n || y >= n) return;
         int c = tool == Tool.ERASE ? 0 : ink();
         if (px[y * n + x] != c) {
+            if (c != 0) used(c);
             px[y * n + x] = c;
             dirty = true;
             changes++;
@@ -166,6 +173,7 @@ final class PaintApp {
         if (x < 0 || y < 0 || x >= n || y >= n) return;
         int from = px[y * n + x], to = ink();
         if (from == to) return;
+        used(to);
         Deque<Integer> todo = new ArrayDeque<>();
         todo.push(y * n + x);
         while (!todo.isEmpty()) {
@@ -389,10 +397,10 @@ final class PaintApp {
             room = H - 34 - 4;
             ax0 = 4 + room + 6;
             aw = W - 4 - ax0;
-            sw = (float) Math.floor(Math.min((aw - 3 * 2) / 4F, (H - 34 - 4 - barH - 4 - 3 * 2) / 4F));
+            sw = (float) Math.floor(Math.min((aw - 3 * 2) / 4F, (H - 34 - 4 - barH - 4 - 3 * 2 - 6) / 4.75F));
         } else {
             sw = (float) Math.floor((W - 8 - 7 * 2) / 8F);
-            room = Math.min(W - 8, H - 34 - 4 - (sw * 2 + 2) - 4 - barH - 3);
+            room = Math.min(W - 8, H - 34 - 4 - (sw * 2 + 2) - 4 - barH - 3 - (Math.round(sw * 0.75F) + 4));
             ax0 = 4;
             aw = W - 8;
         }
@@ -418,6 +426,10 @@ final class PaintApp {
             });
         }
 
+        // recent colours, under the palette
+        float rs = Math.round(sw * 0.75F), sy = py + (land ? 4 : 2) * (sw + 2) + 2;
+        recentStrip(c, px0, px0 + pw, sy, rs);
+
         // tools
         int tools = mapArt() ? 5 : 6;   // map art has no colours of your own (carpets only come in 16)
         float by = H - barH - 3, bw = (aw - (tools - 1) * 2) / (float) tools;
@@ -427,6 +439,111 @@ final class PaintApp {
         tool(c, ax0 + (bw + 2) * 3, by, bw, barH, Tex.PAINT_UNDO, false, PaintApp::undo);
         tool(c, ax0 + (bw + 2) * 4, by, bw, barH, Tex.NEW_NOTE, false, () -> picking = true);   // New: choose its size
         if (!mapArt()) colourButton(c, ax0 + (bw + 2) * 5, by, bw, barH);   // your own colour: opens the wheel
+    }
+
+    /** The recent colours strip: tap one to paint with it; drag or scroll sideways for more. */
+    private static void recentStrip(Canvas c, float x0, float x1, float y, float rs) {
+        loadRecent();
+        stripX0 = x0;
+        stripX1 = x1;
+        stripY0 = y;
+        stripY1 = y + rs;
+        if (mapArt() || recent.isEmpty()) {   // map art: carpet colours only, all in the palette already
+            recentMax = 0;
+            return;
+        }
+        float step = rs + 2;
+        recentMax = Math.max(0, recent.size() * step - 2 - (x1 - x0));
+        recentScroll = Math.max(0, Math.min(recentMax, recentScroll));
+        int now = tool == Tool.ERASE ? 0 : ink();
+        for (int i = 0; i < recent.size(); i++) {
+            float a = x0 + i * step - Math.round(recentScroll), b = a + rs;
+            if (b <= x0 || a >= x1) continue;
+            float ca = Math.max(a, x0), cb = Math.min(b, x1);   // cut off at the strip's ends
+            int col = recent.get(i);
+            if (col == now && a >= x0 && b <= x1) c.round(a - 1, y - 1, b + 1, y + rs + 1, 1, Theme.txt, 2);
+            c.fill(ca, y, cb, y + rs, col, 3);
+        }
+        c.gesture(x0, y - 1, x1, y + rs + 1, new Canvas.Gesture() {
+            float sx, start;
+            boolean moved;
+
+            @Override
+            public void press(float[] p) {
+                sx = p[0];
+                start = recentScroll;
+                moved = false;
+            }
+
+            @Override
+            public void move(float[] p) {
+                if (Math.abs(p[0] - sx) > 2) moved = true;
+                if (moved) recentScroll = Math.max(0, Math.min(recentMax, start - (p[0] - sx)));
+            }
+
+            @Override
+            public void release(float[] p) {
+                if (moved || p == null) return;
+                int i = (int) Math.floor((p[0] - x0 + Math.round(recentScroll)) / step);
+                if (i >= 0 && i < recent.size() && (p[0] - x0 + Math.round(recentScroll)) - i * step <= rs) use(recent.get(i));
+            }
+        });
+    }
+
+    /** Paint with this colour: its dye if it is one, else as your own colour. */
+    private static void use(int col) {
+        if (tool == Tool.ERASE) tool = Tool.PEN;
+        for (int i = 0; i < COLORS.length; i++)
+            if (COLORS[i] == col) {
+                color = i;
+                useCustom = false;
+                return;
+            }
+        float[] hsb = java.awt.Color.RGBtoHSB(col >> 16 & 255, col >> 8 & 255, col & 255, null);
+        hue = hsb[0];
+        sat = hsb[1];
+        val = hsb[2];
+        useCustom = true;
+    }
+
+    /** Just painted with {@code col}: to the front of the recent colours (near-identical ones count as the same). */
+    private static void used(int col) {
+        if (mapArt()) return;
+        loadRecent();
+        col |= 0xFF000000;
+        if (!recent.isEmpty() && close(recent.get(0), col)) return;
+        for (int i = 0; i < recent.size(); i++)
+            if (close(recent.get(i), col)) {
+                recent.remove(i);
+                break;
+            }
+        recent.add(0, col);
+        while (recent.size() > 20) recent.remove(recent.size() - 1);
+        recentScroll = 0;
+        try {
+            StringBuilder b = new StringBuilder();
+            for (int r : recent) b.append(String.format("%06X", r & 0xFFFFFF)).append('\n');
+            java.nio.file.Files.writeString(recentFile(), b.toString());
+        } catch (Exception ignored) {
+        }
+    }
+
+    private static boolean close(int a, int b) {
+        return Math.abs((a >> 16 & 255) - (b >> 16 & 255)) <= 2 && Math.abs((a >> 8 & 255) - (b >> 8 & 255)) <= 2 && Math.abs((a & 255) - (b & 255)) <= 2;
+    }
+
+    private static Path recentFile() {
+        return FabricLoader.getInstance().getConfigDir().resolve("p01t3rphone_paint_colours.txt");
+    }
+
+    private static void loadRecent() {
+        if (recentLoaded) return;
+        recentLoaded = true;
+        try {
+            for (String l : java.nio.file.Files.readAllLines(recentFile()))
+                if (l.trim().matches("[0-9A-Fa-f]{6}") && recent.size() < 20) recent.add(0xFF000000 | Integer.parseInt(l.trim(), 16));
+        } catch (Exception ignored) {
+        }
     }
 
     /** Each picture pixel's size in phone pixels at the current zoom (whole pixels: no shimmer). */
@@ -445,6 +562,10 @@ final class PaintApp {
     /** The wheel over the canvas: zoom in or out, keeping the pixel under the pointer where it is. */
     static void scroll(double amount) {
         if (picking || menu || wheel || roomSide <= 0) return;
+        if (PhoneUI.my >= stripY0 - 2 && PhoneUI.my <= stripY1 + 2 && PhoneUI.mx >= stripX0 && PhoneUI.mx <= stripX1) {   // over the recent colours: sideways
+            recentScroll = Math.max(0, Math.min(recentMax, recentScroll - (float) amount * 12));
+            return;
+        }
         float before = cell(roomSide);
         int next = Math.max(0, Math.min(ZOOMS.length - 1, zoomAt + (amount > 0 ? 1 : -1)));
         if (next == zoomAt) return;
@@ -902,7 +1023,10 @@ final class PaintApp {
     /** New picture: pick its size (or map art), or bring one in from Photos. */
     private static void sizes(Canvas c) {
         int W = PhoneUI.W, H = PhoneUI.H;
-        if (have) PhoneUI.backButton(c, "Paint", () -> picking = false);
+        if (have) PhoneUI.backButton(c, "Paint", () -> {
+            picking = false;
+            confirm = null;
+        });
         String t = "New Picture";
         if (have) c.text(PhoneUI.bold(t), Math.round((W - c.width(t)) / 2F), 18, Theme.txt, 1);
         else c.text(PhoneUI.bold(t), 6, 17, Theme.txt, 1);
@@ -931,7 +1055,7 @@ final class PaintApp {
             }
             String l = PhoneUI.fit(c, names[i], tw + gap);
             c.text(l, Math.round(x0 + (tw - c.width(l)) / 2F), y0 + tw + 2, hot ? Theme.accent : Theme.txt);
-            c.hit(x0 - 1, y0 - 1, x0 + tw + 1, y0 + tw + label, p -> start(size));
+            c.hit(x0 - 1, y0 - 1, x0 + tw + 1, y0 + tw + label, p -> sure(() -> start(size)));
         }
         // or carry on with an old picture
         float rx0 = land ? W / 2F + 2 : 4, rx1 = W - 4, row = 16, y = land ? 35 : gy0 + 2 * (tw + label + gap) + 2;
@@ -942,10 +1066,46 @@ final class PaintApp {
             c.round(rx0, ry, rx1, ry + row, 2, hot ? Theme.hover : Theme.section, 1);
             c.text(PhoneUI.fit(c, rows[i], rx1 - rx0 - 10), rx0 + 5, ry + 4, Theme.accent);
             final boolean art = i == 1;
-            c.hit(rx0, ry, rx1, ry + row, p -> {
+            c.hit(rx0, ry, rx1, ry + row, p -> sure(() -> {
                 importAsMapArt = art;
                 PhotosApp.pickForPaint();
-            });
+            }));
         }
+        if (confirm != null) confirm(c, W, H);
+    }
+
+    private static Runnable confirm;   // waiting on "Start a new canvas?"
+
+    /** With a picture going: ask first (it's replaced). */
+    private static void sure(Runnable then) {
+        if (have) confirm = then;
+        else then.run();
+    }
+
+    private static void confirm(Canvas c0, int W, int H) {
+        Canvas c = c0.overlay(0.6F);
+        c.fill(0, 0, W, H, 0xB0000000, 1);
+        c.hit(0, 0, W, H, p -> confirm = null);   // outside: cancel
+        float bw = Math.min(W - 16, 120), x0 = Math.round((W - bw) / 2F), x1 = x0 + bw, bh = 52, y0 = Math.round((H - bh) / 2F);
+        c.round(x0, y0, x1, y0 + bh, 3, Theme.card, 2);
+        c.hit(x0, y0, x1, y0 + bh, p -> {
+        });
+        var t = PhoneUI.bold("New canvas?");
+        c.text(t, Math.round((W - c.width(t)) / 2F), y0 + 6, Theme.txt, 1);
+        String m = PhoneUI.fit(c, "Your drawing will be replaced", bw - 8);
+        c.text(m, Math.round((W - c.width(m)) / 2F), y0 + 18, Theme.mut);
+        float mid = Math.round((x0 + x1) / 2F), by = y0 + bh - 18;
+        boolean ch = PhoneUI.hover(x0 + 4, by, mid - 2, by + 13), sh = PhoneUI.hover(mid + 2, by, x1 - 4, by + 13);
+        c.round(x0 + 4, by, mid - 2, by + 13, 2, ch ? Theme.hover : Theme.section, 3);
+        c.round(mid + 2, by, x1 - 4, by + 13, 2, sh ? Theme.dark(Theme.accent) : Theme.accent, 3);
+        c.text("Cancel", Math.round((x0 + 4 + mid - 2 - c.width("Cancel")) / 2F), by + 3, Theme.txt);
+        c.text("Start", Math.round((mid + 2 + x1 - 4 - c.width("Start")) / 2F), by + 3, Theme.onAccent);
+        c.hit(x0 + 4, by, mid - 2, by + 13, p -> confirm = null);
+        c.hit(mid + 2, by, x1 - 4, by + 13, p -> {
+            Runnable r = confirm;
+            confirm = null;
+            if (r != null) r.run();
+        });
+        c.flush();
     }
 }

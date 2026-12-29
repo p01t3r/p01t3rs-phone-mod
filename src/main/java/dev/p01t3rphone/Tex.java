@@ -12,6 +12,7 @@ final class Tex {
     }
 
     static final Identifier CHAT_APP = ui("chat_app"), PHOTOS_APP = ui("photos_app"), SETTINGS_APP = ui("settings_app");
+    static final Identifier FOLDER = ui("folder");   // a folder on the home screen: its background
     static final Identifier DISPLAY = ui("display_icon"), WALLPAPER = ui("wallpaper_icon"), NOTIFICATIONS = ui("notifications_icon"),
             GENERAL = ui("general_icon"), CONTROLS = ui("controls_icon"), ABOUT = ui("about_icon");
     static final Identifier CHECK_EMPTY = ui("checkbox_empty"), CHECK_FILL = ui("checkbox_fill"), CHECK_FILL_ACCENT = ui("checkbox_fill_accent");

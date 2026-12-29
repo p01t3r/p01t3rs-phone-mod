@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Consumer;
+import net.minecraft.resources.Identifier;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -41,6 +42,9 @@ final class PhoneUI {
 
     static final int RED = 0xFFE0333F;
     private static final int MAX_INPUT = 500;
+    private static final float BIG_EMOJI = 24;   // a message of just emojis
+    private static boolean emojiPicker;          // the emoji grid open above the chat box
+    private static float pickerScroll, pickerMax;
 
     static Page page = Page.HOME;
     static long chatId = -1;
@@ -201,6 +205,7 @@ final class PhoneUI {
     }
 
     static void openChat(Chat c) {
+        emojiPicker = false;
         open(Page.CHAT);
         chatId = c.id();
         pendingFriend = c.id() < 0 ? c.with() : null;
@@ -340,6 +345,12 @@ final class PhoneUI {
             c.fillAnywhere(Math.min(b[0], b[2]), Math.min(b[1], b[3]), Math.max(b[0], b[2]), Math.max(b[1], b[3]),
                     hot == Side.SILENT && PhoneConfig.silent ? 0xFFA0303A : 0xFFB4B4B4, 2);
         }
+        float flash = PhoneShot.flash();
+        if (flash > 0) {   // just took a screenshot
+            Canvas f = c.overlay(3);
+            f.fill(0, 0, W, H, Math.round(flash * 200) << 24 | 0xFFFFFF, 1);
+            f.flush();
+        }
         hits = List.copyOf(c.hits);
         rightHits = List.copyOf(c.rightHits);
     }
@@ -477,9 +488,7 @@ final class PhoneUI {
                 PhoneConfig.save();
                 Banners.system(Tex.NOTIFICATION, "Silent Mode", PhoneConfig.silent ? "On" : "Off");   // the phone's switch, not the app on screen
             }
-            case LOCK -> {
-                if (!LockScreen.locked) LockScreen.lock();
-            }
+            case LOCK -> PhoneShot.lockDown();   // locks when let go; held 2 s takes a screenshot instead
             case VOLUME_UP -> ControlCentre.volumeStep(1);
             case VOLUME_DOWN -> ControlCentre.volumeStep(-1);
         }
@@ -518,11 +527,16 @@ final class PhoneUI {
     }
 
     static List<String> wrap(String text, int width) {
-        String k = width + "|" + text;
+        return wrap(text, width, false);
+    }
+
+    /** Lines that fit {@code width}, measured in bold when {@code bold} (bold is a pixel wider per letter). */
+    static List<String> wrap(String text, int width, boolean bold) {
+        String k = width + (bold ? "b|" : "|") + text;
         List<String> cached = wrapCache.get(k);
         if (cached != null) return cached;
         List<String> lines = new ArrayList<>();
-        for (FormattedText ft : Minecraft.getInstance().font.getSplitter().splitLines(text, width, Style.EMPTY)) lines.add(Platform.P.plain(ft));
+        for (FormattedText ft : Minecraft.getInstance().font.getSplitter().splitLines(text, width, bold ? Style.EMPTY.withBold(true) : Style.EMPTY)) lines.add(Platform.P.plain(ft));
         if (lines.isEmpty()) lines.add("");
         if (wrapCache.size() > 2000) wrapCache.clear();
         wrapCache.put(k, lines);
@@ -646,7 +660,7 @@ final class PhoneUI {
 
         // messages, laid out from the bottom up
         int textW = W - 26;
-        record Block(Msg m, List<String> lines, String label, float h, String under, String quote, String status, MineFinder.Tag mf) {
+        record Block(Msg m, List<String> lines, String label, float h, String under, String quote, String status, MineFinder.Tag mf, List<Identifier> big) {
         }
         List<Block> blocks = new ArrayList<>(messages.size());
         float total = 0;
@@ -657,14 +671,14 @@ final class PhoneUI {
                 String st = MineFinder.statusLine(m, mf);
                 if (st != null) {
                     if (!st.isEmpty()) {
-                        blocks.add(new Block(m, List.of(), null, 13, null, null, st, mf));
+                        blocks.add(new Block(m, List.of(), null, 13, null, null, st, mf, null));
                         total += 13;
                     }
                     continue;
                 }
                 List<String> lines = wrap(MineFinder.requestText(m), textW);
                 float h = lines.size() * 9 + 5 + 3 + (MineFinder.requestButtons(mf) != null ? 16 : 0);
-                blocks.add(new Block(m, lines, null, h, null, null, null, mf));
+                blocks.add(new Block(m, lines, null, h, null, null, null, mf, null));
                 total += h;
                 continue;
             }
@@ -672,12 +686,13 @@ final class PhoneUI {
             if (ch != null && ch.group() && !m.mine() && (i == 0 || !Objects.equals(messages.get(i - 1).sender(), m.sender()))) {
                 label = People.name(m.sender());
             }
-            List<String> lines = m.media().isEmpty() ? wrap(m.text().isEmpty() ? " " : m.text(), textW) : List.of();
-            float body = m.media().isEmpty() ? lines.size() * 9 + 5 : picturesHeight(m);
+            List<Identifier> big = m.media().isEmpty() ? Emoji.big(m.text()) : null;   // just 1-3 emojis: big, no bubble
+            List<String> lines = m.media().isEmpty() && big == null ? wrap(m.text().isEmpty() ? " " : m.text(), textW) : List.of();
+            float body = big != null ? BIG_EMOJI + 2 : m.media().isEmpty() ? lines.size() * 9 + 5 : picturesHeight(m);
             String under = m.edited() ? "Edited" : null;
             String quote = m.replyTo() >= 0 ? quoteOf(m.replyTo()) : null;
             float h = body + (label != null ? 10 : 0) + (quote != null ? 10 : 0) + 3 + (under != null ? 11 : 0);
-            blocks.add(new Block(m, lines, label, h, under, quote, null, null));
+            blocks.add(new Block(m, lines, label, h, under, quote, null, null, big));
             total += h;
         }
         float view = msgBottom - msgTop;
@@ -721,14 +736,19 @@ final class PhoneUI {
                         c.round(x, by, x + w, by + 12, 2, primary ? (hot ? Theme.dark(Theme.accent) : Theme.accent) : hot ? Theme.hover : Theme.card, 2);
                         c.text(l, x + 5, by + 2, primary ? 0xFFFFFFFF : Theme.txt);
                         String id = b.mf.id();
-                        c.hit(x, by, x + w, by + 12, p -> MineFinder.button(id, l));
+                        boolean chess = b.mf.app().equals("ch");
+                        c.hit(x, by, x + w, by + 12, p -> {
+                            if (chess) ChessOnline.button(id, l);
+                            else MineFinder.button(id, l);
+                        });
                         bx = b.m.mine() ? x - 3 : x + w + 3;
                     }
                 }
             } else if (top < msgBottom) {
                 float y = top;
                 if (b.label != null) {
-                    c.text(fit(c, b.label, W - 10), 5, y, Theme.mut);
+                    if (b.m.sender() != null) c.face(People.skin(b.m.sender()), 5, y - 0.5F, 8, 2);   // their head beside the name
+                    c.text(fit(c, b.label, W - 20), 15, y, Theme.mut);
                     y += 10;
                 }
                 if (b.under != null) {   // "Edited", 1px under the bubble or picture frame
@@ -751,8 +771,20 @@ final class PhoneUI {
                     bottom = top - 3;
                     continue;
                 }
+                if (b.big != null) {   // just emojis: big, no bubble
+                    float ew = b.big.size() * (BIG_EMOJI + 2) - 2, ex = b.m.mine() ? W - 4 - ew : 4;
+                    if (b.m.equals(selected)) c.outline(ex - 2, y - 1, ex + ew + 2, y + BIG_EMOJI + 1, Theme.accent, 2);
+                    c.exact(true);
+                    for (int k = 0; k < b.big.size(); k++) c.image(b.big.get(k), ex + k * (BIG_EMOJI + 2), y, BIG_EMOJI, BIG_EMOJI, 2);
+                    c.exact(false);
+                    hits.add(new BubbleHit(ex, y, ex + ew, y + BIG_EMOJI, b.m));
+                    holdToSelect(c, ex, y, ex + ew, y + BIG_EMOJI, b.m, null);
+                    bottom = top - 3;
+                    continue;
+                }
+                boolean emojis = Emoji.has(b.m.text());
                 int bw = 0;
-                for (String l : b.lines) bw = Math.max(bw, c.width(l));
+                for (String l : b.lines) bw = Math.max(bw, emojis ? (int) Math.ceil(Emoji.width(c, l)) : c.width(l));
                 bw += 8;
                 float bh = b.lines.size() * 9 + 5;
                 float x0 = b.m.mine() ? W - 4 - bw : 4;
@@ -762,11 +794,31 @@ final class PhoneUI {
                 if (b.m.equals(selected)) c.outline(x0 - 1, y - 1, x0 + bw + 1, y + bh + 1, Theme.accent, 2);
                 int ink = b.m.mine() ? Theme.onAccent : Theme.txt;
                 List<int[]> links = Links.find(b.m.text());
-                if (links.isEmpty()) for (int l = 0; l < b.lines.size(); l++) c.text(b.lines.get(l), x0 + 4, y + 3 + l * 9, ink);
+                if (emojis) for (int l = 0; l < b.lines.size(); l++) Emoji.draw(c, b.lines.get(l), x0 + 4, y + 3 + l * 9, ink);   // :name: as pictures
+                else if (links.isEmpty()) for (int l = 0; l < b.lines.size(); l++) c.text(b.lines.get(l), x0 + 4, y + 3 + l * 9, ink);
                 else {   // web links underlined; tap one to open it in Browser
                     int[] starts = Links.starts(b.m.text(), b.lines);
                     int link = b.m.mine() ? Theme.onAccent : Theme.accent;
                     for (int l = 0; l < b.lines.size(); l++) Links.line(c, b.lines.get(l), starts[l], links, x0 + 4, y + 3 + l * 9, ink, link);
+                }
+                if (!emojis && b.m.text().indexOf('@') >= 0) {   // @mentions of members: a chip behind the name (stronger when it's you)
+                    Chat here = chat();
+                    List<int[]> ms = here != null && here.group() ? Mentions.find(b.m.text(), here.members()) : List.of();
+                    if (!ms.isEmpty()) {
+                        int[] starts = Links.starts(b.m.text(), b.lines);
+                        String meAt = EssentialBridge.me != null ? "@" + People.name(EssentialBridge.me) : null;
+                        for (int l = 0; l < b.lines.size(); l++) {
+                            String line = b.lines.get(l);
+                            for (int[] r : ms) {
+                                int a0 = Math.max(0, r[0] - starts[l]), a1 = Math.min(line.length(), r[1] - starts[l]);
+                                if (a1 <= a0) continue;
+                                float mx = x0 + 4 + c.width(line.substring(0, a0)), mw = c.width(line.substring(a0, a1));
+                                boolean you = b.m.text().substring(r[0], r[1]).equalsIgnoreCase(meAt);
+                                int chip = you ? (b.m.mine() ? 0x66FFFFFF : (Theme.accent & 0xFFFFFF) | 0x99000000) : (ink & 0xFFFFFF) | 0x2E000000;
+                                c.fill(mx - 1, y + 2 + l * 9, mx + mw + 1, y + 11 + l * 9, chip, 2);
+                            }
+                        }
+                    }
                 }
                 hits.add(new BubbleHit(x0, y, x0 + bw, y + bh, b.m));
                 holdToSelect(c, x0, y, x0 + bw, y + bh, b.m, links.isEmpty() ? null : b.lines);
@@ -813,7 +865,7 @@ final class PhoneUI {
         c.round(bx0, inY0, bx1, inY1, 2, Theme.field, 1);
         c.outline(bx0, inY0, bx1, inY1, field == input ? Theme.accent : inHot ? Theme.mut : Theme.line, 2);
         float tx = bx0 + 5;
-        int avail = (int) (bx1 - bx0 - 10);
+        int avail = (int) (bx1 - bx0 - 10 - (Emoji.all().isEmpty() ? 0 : 11));
         boolean typing = field == input;
         input.drawLine(c, tx, inY0 + 3, avail, typing, "Message", Theme.txt, Theme.fnt, Canvas.lerp(Theme.field, Theme.accent, 0.55F));
         final float boxX = tx;
@@ -822,6 +874,69 @@ final class PhoneUI {
             focus(input);
             input.clickLine(p[0] - boxX);
         });
+        if (!Emoji.all().isEmpty()) {   // the emoji button, inside the box on the right: opens the picker
+            float ex = bx1 - 12, ey = inY0 + 2;
+            boolean eh = hover(ex - 1, inY0, bx1, inY1);
+            Identifier face = Emoji.all().values().iterator().next();
+            c.exact(true);
+            c.image(face, ex, ey, 9, 9, 3);
+            c.exact(false);
+            if (eh || emojiPicker) c.outline(ex - 1, ey - 1, ex + 10, ey + 10, emojiPicker ? Theme.accent : Theme.mut, 4);
+            c.hit(ex - 1, inY0, bx1, inY1, p -> {
+                keepFocus = true;
+                emojiPicker = !emojiPicker;
+                pickerScroll = 0;
+                focus(input);
+            });
+        }
+        if (emojiPicker && !Emoji.all().isEmpty()) emojiPicker(c, bx0, bx1, inY0);
+        // typing ":lo": matching emojis to pick from, above the box
+        String emojiTyped = typing && !emojiPicker ? Emoji.typing(input) : null;
+        List<String> emojiMatches = emojiTyped != null ? Emoji.suggest(emojiTyped) : List.of();
+        if (!emojiMatches.isEmpty()) {
+            Canvas o = c.overlay(0.6F);
+            float rh = 13, py1 = inY0 - 2, py0 = py1 - emojiMatches.size() * rh - 2;
+            o.round(bx0, py0, bx1, py1, 2, Theme.card, 1);
+            o.outline(bx0, py0, bx1, py1, Theme.line, 2);
+            float ry = py0 + 1;
+            for (String n : emojiMatches) {
+                if (hover(bx0, ry, bx1, ry + rh)) o.fill(bx0 + 1, ry, bx1 - 1, ry + rh, Theme.hover, 2);
+                o.exact(true);
+                o.image(Emoji.get(n), bx0 + 3, ry + 2, 9, 9, 3);
+                o.exact(false);
+                o.text(fit(o, ":" + n + ":", bx1 - bx0 - 18), bx0 + 15, ry + 3, Theme.txt);
+                o.hit(bx0, ry, bx1, ry + rh, p -> {
+                    keepFocus = true;
+                    Emoji.complete(input, n);
+                });
+                ry += rh;
+            }
+            o.flush();
+        }
+        // typing @ in a group: its members to pick from, above the box
+        Chat here = typing ? chat() : null;
+        if (here != null && here.group()) {
+            List<UUID> who = Mentions.suggest(here, Mentions.typing(input));
+            if (!who.isEmpty()) {
+                Canvas o = c.overlay(0.6F);   // in front of the bubbles and their text
+                float rh = 13, py1 = inY0 - 2, py0 = py1 - who.size() * rh - 2;
+                o.round(bx0, py0, bx1, py1, 2, Theme.card, 1);
+                o.outline(bx0, py0, bx1, py1, Theme.line, 2);
+                float ry = py0 + 1;
+                for (UUID u : who) {
+                    boolean h = hover(bx0, ry, bx1, ry + rh);
+                    if (h) o.fill(bx0 + 1, ry, bx1 - 1, ry + rh, Theme.hover, 2);
+                    o.face(People.skin(u), bx0 + 3, ry + 2.5F, 8, 3);
+                    o.text(fit(o, "@" + People.name(u), bx1 - bx0 - 18), bx0 + 14, ry + 3, Theme.txt);
+                    o.hit(bx0, ry, bx1, ry + rh, p -> {
+                        keepFocus = true;
+                        Mentions.complete(input, u);
+                    });
+                    ry += rh;
+                }
+                o.flush();
+            }
+        }
         // send: a round button with an up arrow, dimmed while there's nothing to send
         boolean canSend = !input.get().isBlank();
         boolean sh = canSend && hover(W - 15, inY0, W - 2, inY1);
@@ -1083,7 +1198,10 @@ final class PhoneUI {
     static void scroll(double amount) {
         switch (page) {
             case LIST -> listScroll -= (float) amount * 11;
-            case CHAT -> chatScroll += (float) amount * 11;
+            case CHAT -> {
+                if (emojiPicker && my >= pickerTop && my <= pickerBottom) pickerScroll = Math.max(0, Math.min(pickerMax, pickerScroll - (float) amount * 13));
+                else chatScroll += (float) amount * 11;
+            }
             case SETTINGS -> SettingsApp.scroll(amount);
             case PHOTOS -> PhotosApp.scroll(amount);
             case NOTES -> NotesApp.scroll(amount);
@@ -1092,6 +1210,7 @@ final class PhoneUI {
             case GROUP -> GroupChat.scroll(amount);
             case STORE -> AppStore.scroll(amount);
             case MINEFINDER -> MineFinder.scroll(amount);
+            case CHESS -> ChessApp.scroll(amount);
             case CRAFTMINE -> CraftMineApp.scroll(amount);
             case CAMERA -> CameraApp.scroll(amount);
             case MAPS -> MapsApp.scroll(amount);
@@ -1119,6 +1238,8 @@ final class PhoneUI {
     static void send() {
         String text = input.get().trim();
         if (text.isEmpty()) return;
+        Emoji.sent(text);
+        emojiPicker = false;
         if (editing != null) {
             if (chatId >= 0 && !text.equals(editing.text())) EssentialBridge.editMessage(chatId, editing.id(), text);
             editing = null;
@@ -1148,6 +1269,70 @@ final class PhoneUI {
             chatScroll = 0;
             drafts.remove(key(chatId, null));
         }
+    }
+
+    /** The emoji picker above the chat box: recent ones first, then all of them; tap one to put it in. */
+    private static void emojiPicker(Canvas c0, float x0, float x1, float inY0) {
+        Canvas c = c0.overlay(0.6F);
+        float cell = 13, pad = 3;
+        int cols = Math.max(1, (int) ((x1 - x0 - 2 * pad) / cell));
+        List<String> recent = Emoji.recent();
+        List<String> names = new ArrayList<>(Emoji.all().keySet());
+        int recentRows = recent.isEmpty() ? 0 : (Math.min(recent.size(), cols) + cols - 1) / cols;
+        int rows = (names.size() + cols - 1) / cols;
+        float contentH = (recentRows > 0 ? 9 + recentRows * cell + 3 : 0) + 9 + rows * cell;
+        float ph = Math.min(contentH + 2 * pad, Math.max(40, inY0 - 40)), py1 = inY0 - 2, py0 = py1 - ph;
+        pickerMax = Math.max(0, contentH + 2 * pad - ph);
+        pickerScroll = Math.max(0, Math.min(pickerMax, pickerScroll));
+        c.round(x0, py0, x1, py1, 2, Theme.card, 1);
+        c.outline(x0, py0, x1, py1, Theme.line, 2);
+        c.hit(x0, py0, x1, py1, p -> keepFocus = true);   // between emojis: nothing (the box stays focused)
+        c.clip(py0 + 1, py1 - 1);
+        float y = py0 + pad - Math.round(pickerScroll);
+        float gx = Math.round(x0 + (x1 - x0 - cols * cell) / 2);
+        String hovered = null;
+        for (int section = 0; section < 2; section++) {
+            List<String> list = section == 0 ? (recent.size() > cols ? recent.subList(0, cols) : recent) : names;
+            if (list.isEmpty()) continue;
+            c.text(section == 0 ? "Recent" : "All", x0 + pad + 1, y, Theme.mut);
+            y += 9;
+            for (int i = 0; i < list.size(); i++) {
+                String n = list.get(i);
+                float ex = gx + (i % cols) * cell, ey = y + (i / cols) * cell;
+                boolean hot = hover(ex, ey, ex + cell, ey + cell) && my >= py0 && my <= py1;
+                if (hot) {
+                    c.round(ex, ey, ex + cell, ey + cell, 2, Theme.hover, 2);
+                    hovered = n;
+                }
+                c.exact(true);
+                c.image(Emoji.get(n), ex + 2, ey + 2, 9, 9, 3);
+                c.exact(false);
+                if (ey + cell > py0 && ey < py1) c.hit(ex, Math.max(ey, py0), ex + cell, Math.min(ey + cell, py1), p -> {
+                    keepFocus = true;
+                    Emoji.insert(input, n);
+                });
+            }
+            y += ((list.size() + cols - 1) / cols) * cell + 3;
+        }
+        c.noClip();
+        if (hovered != null) {   // its name, just above the picker
+            String t = ":" + hovered + ":";
+            c.round(x0, py0 - 12, x0 + c.width(t) + 6, py0 - 1, 2, Theme.card, 1);
+            c.text(t, x0 + 3, py0 - 10, Theme.txt);
+        }
+        pickerTop = py0;
+        pickerBottom = py1;
+        c.flush();
+    }
+
+    private static float pickerTop = -1, pickerBottom = -1;
+
+    /** Essential's server didn't take a message: say why, and put it back in the box to fix. */
+    static void sendFailed(String text, String why) {
+        if (MineFinder.parse(text) != null) return;   // the apps' own behind-the-scenes messages
+        boolean link = !Links.find(text).isEmpty();
+        toast(why != null ? "Not sent: " + why : link ? "Not sent: Essential blocks links" : "Message not sent");
+        if (page == Page.CHAT && input.get().isEmpty()) input.set(text);
     }
 
     /** Leaving the world: drop anything tied to it. */

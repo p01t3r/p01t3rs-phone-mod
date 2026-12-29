@@ -19,7 +19,7 @@ public final class Phone implements ClientModInitializer {
     public static final Logger LOG = LoggerFactory.getLogger(ID);
     private static final int RED = 0xFFD8263E;
 
-    public static KeyMapping holdKey, lookKey, landscapeKey, handKey;
+    public static KeyMapping holdKey, lookKey, landscapeKey, handKey, playKey;
     /** A phone key waiting for its new key (Settings > Controls), or null. */
     public static KeyMapping rebinding;
 
@@ -32,6 +32,7 @@ public final class Phone implements ClientModInitializer {
     private static boolean inWorld;
     private static boolean lookGrab;              // we grabbed the mouse for looking around
     private static boolean lookOn;                // Look Around switched on (when it's a toggle)
+    private static boolean playMode;              // Play mode switched on (see playing())
     private static double savedX, savedY;          // cursor position to put back after looking around
     private static int refreshTimer;
     private static boolean putAwayNextTick;
@@ -45,6 +46,7 @@ public final class Phone implements ClientModInitializer {
         lookKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.p01t3rphone.look", InputConstants.KEY_LALT, cat));
         landscapeKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.p01t3rphone.landscape", InputConstants.KEY_MINUS, cat));
         handKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.p01t3rphone.hand", InputConstants.KEY_EQUALS, cat));
+        playKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.p01t3rphone.play", InputConstants.KEY_GRAVE, cat));
         ClientTickEvents.START_CLIENT_TICK.register(Phone::startTick);
         ClientTickEvents.END_CLIENT_TICK.register(Phone::endTick);
         VoiceBridge.init();
@@ -83,13 +85,21 @@ public final class Phone implements ClientModInitializer {
         mc.options.keyPickItem.setDown(false);
         lookGrab = false;
         lookOn = false;
+        playMode = false;
         if (lookKey != null) while (lookKey.consumeClick()) {   // presses from before don't count
+        }
+        if (playKey != null) while (playKey.consumeClick()) {
         }
         LockScreen.locked = PhoneConfig.lockScreen;
         // nothing takes the keyboard or mouse by itself here: you can walk around with the phone out straight away
         // (a game or CraftMine gets them when you open it, or click into it)
         craftGrab = false;
         if (mc.gui.screen() == null && mc.options.getCameraType().isFirstPerson()) mc.mouseHandler.releaseMouse();
+    }
+
+    /** Put the phone away now (before leaving a world from the Server app). */
+    static void putAwayNow() {
+        if (held) putAway(Minecraft.getInstance());
     }
 
     private static void putAway(Minecraft mc) {
@@ -99,7 +109,10 @@ public final class Phone implements ClientModInitializer {
         rebinding = null;
         lookGrab = false;
         lookOn = false;
+        playMode = false;
         if (lookKey != null) while (lookKey.consumeClick()) {   // presses from before don't count
+        }
+        if (playKey != null) while (playKey.consumeClick()) {
         }
         PhoneUI.setFocus(false);
         ControlCentre.close();
@@ -119,7 +132,10 @@ public final class Phone implements ClientModInitializer {
         anim = prevAnim = 0;
         lookGrab = false;
         lookOn = false;
+        playMode = false;
         if (lookKey != null) while (lookKey.consumeClick()) {   // presses from before don't count
+        }
+        if (playKey != null) while (playKey.consumeClick()) {
         }
         PhoneUI.reset();
         Banners.reset();
@@ -129,7 +145,7 @@ public final class Phone implements ClientModInitializer {
     }
 
     private static void startTick(Minecraft mc) {
-        if (!held || mc.player == null) return;
+        if (!held || mc.player == null || playing()) return;
         // a keyboard-bound attack/use must not reach the world either
         while (mc.options.keyAttack.consumeClick()) {
         }
@@ -164,13 +180,16 @@ public final class Phone implements ClientModInitializer {
             PhoneConfig.save();
         }
         while (handKey.consumeClick()) {   // left hand, both hands, right hand
-            PhoneConfig.hand = (PhoneConfig.hand + 1) % 3;
-            PhoneConfig.save();
+            if (held && anim >= 1) HeldRender.swapHand((HeldRender.handAfterSwap() + 1) % 3);   // with the dip down and back up
+            else {
+                PhoneConfig.hand = (PhoneConfig.hand + 1) % 3;
+                PhoneConfig.save();
+            }
         }
         // taking damage puts the phone away (the hurt animation restarting means a new hit)
         boolean hurt = mc.player.hurtTime > lastHurtTime;
         lastHurtTime = mc.player.hurtTime;
-        if (held && (!canHold || putAwayNextTick || hurt)) putAway(mc);
+        if (held && (!canHold || putAwayNextTick || hurt && !playing())) putAway(mc);   // Play mode keeps it through hits
         putAwayNextTick = false;
 
         prevAnim = anim;
@@ -185,9 +204,9 @@ public final class Phone implements ClientModInitializer {
             }
         }
 
-        if (held || --refreshTimer <= 0) {
+        if (--refreshTimer <= 0) {   // the chat list: 4 times a second with the phone out (twice in Lite mode), else once a second
             EssentialBridge.refresh();
-            refreshTimer = 20;
+            refreshTimer = held ? (PhoneConfig.lite ? 10 : 5) : 20;
         }
         // let other players' phones know (re-sent only when it changes)
         boolean share = held && canHold;
@@ -199,7 +218,9 @@ public final class Phone implements ClientModInitializer {
         VoiceBridge.tick();
         NotesApp.tick();
         CameraApp.tick();
+        PhoneShot.tick();
         MineFinder.tick();
+        ChessOnline.tick();
         Seen.tick(mc);
         if (HomeScreen.installed("maps")) MapData.tick(mc);   // Maps: draw in what's around you
         BrowserApp.tick(held && PhoneUI.page == PhoneUI.Page.BROWSER && !LockScreen.locked);   // pages pause when not on show
@@ -215,6 +236,29 @@ public final class Phone implements ClientModInitializer {
 
     private static void manageMouse(Minecraft mc) {
         MouseHandler mouse = mc.mouseHandler;
+        while (playKey.consumeClick()) {
+            if (!inOffHand() || CameraApp.selfieActive()) {
+                Banners.system(null, "Hold the phone in your off hand", "");   // the phone itself saying so, not the app on screen
+                playMode = false;
+            } else {
+                playMode = !playMode;
+                lookOn = false;   // back from Play: the cursor, not Look Around
+                PhoneUI.setFocus(false);
+                PhoneUI.release(null);
+            }
+        }
+        if (playing()) {   // the game as normal: mouse grabbed, the cursor back where it was when this ends
+            while (lookKey.consumeClick()) {
+            }
+            if (!mouse.isMouseGrabbed() && mc.isWindowActive() && mc.gui.screen() == null) {
+                savedX = Phone.mouseX();
+                savedY = Phone.mouseY();
+                mouse.grabMouse();
+                lookGrab = mouse.isMouseGrabbed();
+            }
+            craftGrab = false;
+            return;
+        }
         if (CraftMineApp.wantsMouse()) {   // CraftMine: the mouse looks around in the phone's world
             if (!mouse.isMouseGrabbed() && mc.isWindowActive()) {
                 if (!craftGrab) {
@@ -272,7 +316,7 @@ public final class Phone implements ClientModInitializer {
 
     private static boolean active() {
         Minecraft mc = Minecraft.getInstance();
-        return held && mc.player != null && mc.gui.screen() == null && mc.gui.overlay() == null;
+        return held && mc.player != null && mc.gui.screen() == null && mc.gui.overlay() == null && !playing();
     }
 
     /** The chat box is open while holding the phone: the phone still takes clicks and typing aimed at it. */
@@ -296,12 +340,30 @@ public final class Phone implements ClientModInitializer {
     }
 
     /** Left, middle or right (in 26.3 these are 1, 2 and 3; side buttons are 4 and up). */
+    /**
+     * Play mode: the phone stays out in the off hand, and everything else is the game as normal (mouse turns the view,
+     * clicks and keys go to the game). The Play key switches it on and off; the cursor comes back when it's off.
+     */
+    public static boolean playing() {
+        return held && playMode && inOffHand() && !CameraApp.selfieActive();
+    }
+
     private static boolean mainButton(int button) {
         return button == InputConstants.MOUSE_BUTTON_LEFT || button == InputConstants.MOUSE_BUTTON_MIDDLE || button == InputConstants.MOUSE_BUTTON_RIGHT;
     }
 
     public static boolean onMouseButton(int button, boolean pressed) {
         Minecraft mc = Minecraft.getInstance();
+        if (rebinding != null && usable() && button != InputConstants.MOUSE_BUTTON_LEFT) {
+            // Settings > Controls: any mouse button but the left (that one still clicks the phone) becomes the key
+            if (pressed) {
+                rebinding.setKey(InputConstants.Type.MOUSE.getOrCreate(button));
+                KeyMapping.resetMapping();
+                mc.options.save();
+                rebinding = null;
+            }
+            return true;
+        }
         if (pressed && button == InputConstants.MOUSE_BUTTON_LEFT && onHudIcon(mc)) {
             // clicking the HUD phone: takes the phone out, or puts it away if it's already out
             // (closing the chat box or inventory it was clicked in)
@@ -315,7 +377,7 @@ public final class Phone implements ClientModInitializer {
             return true;
         }
         if (pressed && active() && hotbarKey(InputConstants.Type.MOUSE.getOrCreate(button))) {
-            putAwayNextTick = true;   // a hotbar slot bound to a mouse button: let the game switch slots, phone goes away
+            if (!inOffHand()) putAwayNextTick = true;   // a hotbar slot bound to a mouse button: let the game switch slots, phone goes away
             return false;
         }
         // side buttons and the like belong to whatever they're bound to (voice chat, other mods...), unless that's
@@ -331,6 +393,7 @@ public final class Phone implements ClientModInitializer {
             }
             return false;
         }
+        if (!pressed && button == InputConstants.MOUSE_BUTTON_LEFT && PhoneShot.lockUp()) return true;   // the lock button let go
         if (!pressed && PhoneUI.pressing()) {   // always finish a press, even if the phone went away meanwhile
             float[] p = mc.mouseHandler.isMouseGrabbed() ? null : HeldRender.toPhone(Phone.mouseX(), Phone.mouseY());
             PhoneUI.release(p);
@@ -407,7 +470,7 @@ public final class Phone implements ClientModInitializer {
         }
         if (!active()) return false;
         if (PhoneUI.focused) {
-            if (lookKey.matches(e)) return false;                                       // can still look around while typing
+            if (lookKey.matches(e) || playKey.matches(e)) return false;                 // can still look around / switch to Play while typing
             if (PhoneUI.field == GameKit.KEYS && (holdKey.matches(e) || handKey.matches(e))) return false;   // a game never types: these still work
             if (e.key() >= InputConstants.KEY_F1 && e.key() <= InputConstants.KEY_F12) return false;   // screenshots, fullscreen...
             if (action != InputConstants.RELEASE) PhoneUI.key(e);
@@ -415,10 +478,17 @@ public final class Phone implements ClientModInitializer {
             return true;
         }
         if (action == InputConstants.PRESS) {
-            // picking a hotbar slot puts the phone away (the slot change itself still happens as normal)
-            if (hotbarKey(InputConstants.getKey(e))) putAwayNextTick = true;
+            // picking a hotbar slot puts the phone away (the slot change itself still happens as normal), unless the
+            // phone's in your off hand: then the main hand stays free for the hotbar
+            if (hotbarKey(InputConstants.getKey(e)) && !inOffHand()) putAwayNextTick = true;
         }
         return false;
+    }
+
+    /** The phone in one hand, the off one (the left, for a right-handed player): the main hand is free. */
+    public static boolean inOffHand() {
+        var one = HeldRender.oneHand();
+        return one != null && one != Minecraft.getInstance().options.mainHand().get();
     }
 
     /** Is the mouse over the HUD phone icon while the chat box is open? (Only there: not in inventories.) */
@@ -464,7 +534,7 @@ public final class Phone implements ClientModInitializer {
     }
 
     public static boolean hideCrosshair() {
-        return held && PhoneConfig.hideCrosshair;
+        return held && PhoneConfig.hideCrosshair && !playing();   // Play mode: crosshair and block outline as normal
     }
 
     // ------------------------------------------------------------------ HUD

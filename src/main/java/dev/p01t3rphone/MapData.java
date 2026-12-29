@@ -101,6 +101,8 @@ final class MapData {
     // ------------------------------------------------------------------ scanning
 
     /** Each tick (while Maps is installed): look at a few loaded chunks around you. */
+    private static int idleTick;
+
     static void tick(Minecraft mc) {
         if (mc.level == null || mc.player == null) return;
         String now = placeNow(mc);
@@ -115,7 +117,10 @@ final class MapData {
         long t = Util.getMillis();
         int done = 0;
         // walk outwards in rings from you, a few chunks a tick; each chunk again after a while
-        for (int tries = 0; tries < 64 && done < 3; tries++) {
+        // a few chunks a tick while you're looking at Maps; in the background one (Lite mode: one every 4 ticks)
+        boolean looking = Phone.held() && PhoneUI.page == PhoneUI.Page.MAPS;
+        int budget = looking ? 3 : PhoneConfig.lite ? (++idleTick % 4 == 0 ? 1 : 0) : 1;
+        for (int tries = 0; tries < 64 && done < budget; tries++) {
             ring = (ring + 1) % ((2 * r + 1) * (2 * r + 1));
             int[] off = spiral(ring);
             int cx = pcx + off[0], cz = pcz + off[1];

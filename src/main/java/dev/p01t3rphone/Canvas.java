@@ -97,7 +97,7 @@ final class Canvas {
      * through it). Its taps go in with this canvas's, on top. {@code depth}: higher is further in front. Call
      * flush() when done.
      */
-    Canvas overlay(int depth) {
+    Canvas overlay(float depth) {
         PoseStack p = new PoseStack();
         p.last().set(pose.last());
         p.translate(0, 0, -0.2F * depth);

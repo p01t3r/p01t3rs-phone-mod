@@ -24,6 +24,36 @@ final class PongApp {
     private static final GameKit.Fx fx = new GameKit.Fx();
     private static final GameKit.Screen portrait = new GameKit.Screen("pong", CW, CH), sideways = new GameKit.Screen("pong_land", CH, CW);
     private static final int CPU_COLOR = 0xFFE0333F;
+    // how good the phone is: 0 Easy, 1 Medium (as Pong always played), 2 Hard
+    private static final String[] LEVELS = {"Easy", "Medium", "Hard"};
+    private static final float[] CPU_SPEED = {34, 48, 62}, TOP_SPEED = {100, 130, 140};
+    private static float aimOff;   // where on its paddle the phone means to meet the ball (its mistake, or Hard's angled shot)
+
+    private static int level() {
+        return Math.max(0, Math.min(2, PhoneConfig.bests.getOrDefault("pong_level", 1)));
+    }
+
+    private static void setLevel(int l) {
+        PhoneConfig.bests.put("pong_level", l);
+        PhoneConfig.save();
+    }
+
+    /** Wins are counted per level (Medium keeps the old count). */
+    private static String winsKey() {
+        return switch (level()) {
+            case 0 -> "pong_easy";
+            case 2 -> "pong_hard";
+            default -> "pong";
+        };
+    }
+
+    /** Where the ball will cross the phone's paddle line, walls and all (Hard reads the bounces). */
+    private static float predict() {
+        if (vy >= 0) return bx;
+        float t = (by - 3) / -vy, x = bx + vx * t, lo = 1, hi = CW - 2, span = hi - lo;
+        float m = ((x - lo) % (2 * span) + 2 * span) % (2 * span);
+        return lo + (m <= span ? m : 2 * span - m);
+    }
 
     private PongApp() {
     }
@@ -52,6 +82,7 @@ final class PongApp {
         by = CH / 2F;
         vx = (float) (Math.random() * 40 - 20);
         vy = 45 * towards;
+        aimOff = level() == 0 ? (float) (Math.random() * 12 - 6) : 0;
         serveIn = 0.9F;
         trailLen = 0;
     }
@@ -65,9 +96,15 @@ final class PongApp {
         if (GameKit.down(InputConstants.KEY_LEFT, InputConstants.KEY_A, InputConstants.KEY_UP, InputConstants.KEY_W)) me -= move;
         if (GameKit.down(InputConstants.KEY_RIGHT, InputConstants.KEY_D, InputConstants.KEY_DOWN, InputConstants.KEY_S)) me += move;
         me = Math.max(PAD / 2F, Math.min(CW - PAD / 2F, me));
-        // the phone follows the ball, but not perfectly
-        float target = vy < 0 ? bx : CW / 2F;
-        cpu += Math.max(-48 * dt, Math.min(48 * dt, target - cpu));
+        // the phone follows the ball, but not perfectly (Easy only reacts once it's in its half; Hard reads the bounces)
+        int lv = level();
+        float target = CW / 2F;
+        if (vy < 0) {
+            if (lv == 2) target = predict() + aimOff;
+            else if (lv == 1 || by < CH / 2F) target = bx + aimOff;
+        }
+        float cs = CPU_SPEED[lv];
+        cpu += Math.max(-cs * dt, Math.min(cs * dt, target - cpu));
         cpu = Math.max(PAD / 2F, Math.min(CW - PAD / 2F, cpu));
         if (serveIn > 0) {
             serveIn -= dt;
@@ -91,7 +128,11 @@ final class PongApp {
     }
 
     private static void hit(float paddle, int dir) {
-        float speed = Math.min(130, Math.abs(vy) * 1.07F);
+        float speed = Math.min(TOP_SPEED[level()], Math.abs(vy) * 1.07F);
+        if (dir < 0) {   // your return: how the phone will misjudge it (Hard: meet it off-centre on purpose, for an angle)
+            int lv = level();
+            aimOff = lv == 0 ? (float) (Math.random() * 12 - 6) : lv == 2 ? (Math.random() < 0.5 ? -1 : 1) * (PAD / 2F - 2) + (float) (Math.random() * 2 - 1) : 0;
+        }
         vy = speed * dir;
         vx = (bx - paddle) / (PAD / 2F) * 55;   // where it hits the paddle sets the angle
         int col = dir < 0 ? Theme.accent : CPU_COLOR;
@@ -115,7 +156,7 @@ final class PongApp {
         if (myScore >= WIN || cpuScore >= WIN) {
             state = State.OVER;
             if (myScore >= WIN) {
-                GameKit.record("pong", GameKit.best("pong") + 1);   // best = wins
+                GameKit.record(winsKey(), GameKit.best(winsKey()) + 1);   // best = wins (per level)
                 int wide = land ? CH : CW;
                 for (int i = 0; i < 40; i++)   // confetti, falling down the screen
                     fx.rawSpark((float) Math.random() * wide, -2, (float) (Math.random() * 30 - 15), 10 + (float) Math.random() * 30, 25, 2.2F,
@@ -186,7 +227,7 @@ final class PongApp {
         cpuHit = Math.max(0, cpuHit - dt * 6);
         scoreFlash = Math.max(0, scoreFlash - dt * 1.5F);
         if (state == State.PLAYING) update(dt);
-        GameKit.header(c, "Pong", myScore + " : " + cpuScore + "  Wins " + GameKit.best("pong"));
+        GameKit.header(c, "Pong", LEVELS[level()] + " · " + myScore + " : " + cpuScore + "  Wins " + GameKit.best(winsKey()));
         boolean land = W > H;
         GameKit.Screen s = land ? sideways : portrait;
         paint(s, land);
@@ -201,7 +242,19 @@ final class PongApp {
             if (state != State.PLAYING) start();
         });
         fx.drawText(c, at);
-        if (state != State.PLAYING)
+        if (state != State.PLAYING) {
             GameKit.overlay(c, at[0], at[1], sw, sh, state == State.READY ? "Tap to play" : myScore >= WIN ? "You win!" : "You lose", state == State.READY ? "First to " + WIN : myScore + " : " + cpuScore);
+            // the level, under the court's middle
+            float gap = 2, bw = Math.min(40, (sw - 8 - 2 * gap) / 3), total = 3 * bw + 2 * gap, x = Math.round(at[0] + (sw - total) / 2), y = Math.round(at[1] + sh - 18);
+            for (int i = 0; i < 3; i++) {
+                float x0 = x + i * (bw + gap);
+                boolean on = level() == i, hot = PhoneUI.hover(x0, y, x0 + bw, y + 13);
+                c.round(x0, y, x0 + bw, y + 13, 2, on ? Theme.accent : hot ? Theme.hover : 0xE0202026, 5);
+                String l = PhoneUI.fit(c, LEVELS[i], bw - 2);
+                c.text(l, Math.round(x0 + (bw - c.width(l)) / 2), y + 3, on ? Theme.onAccent : Theme.txt);
+                final int lv = i;
+                c.hit(x0, y, x0 + bw, y + 13, p -> setLevel(lv));
+            }
+        }
     }
 }

@@ -56,6 +56,13 @@ final class ChessApp {
     private static int dragFrom = -1;
     private static float dragX, dragY;
     private static boolean dragMoved;
+    // playing a friend (ChessOnline): the game shown, and the phone game kept aside meanwhile
+    private static ChessOnline.Game online;
+    private static Save aiSave;
+    private static int against;          // the new game panel: 0 the phone, 1 a friend
+    private static boolean picking, confirmResign;
+    private static float pickScroll, pickMax;
+    static final TextField search = new TextField(false, 16);
 
     private ChessApp() {
     }
@@ -85,6 +92,7 @@ final class ChessApp {
     }
 
     private static void store() {
+        if (online != null) return;   // a friend's game is kept by ChessOnline
         try {
             if (save == null) Files.deleteIfExists(file());
             else Files.writeString(file(), GSON.toJson(save));
@@ -125,13 +133,49 @@ final class ChessApp {
     }
 
     private static boolean yourTurn() {
-        return save != null && game != null && game.side == save.you && end() == ChessGame.End.NONE && !setup;
+        return save != null && game != null && game.side == save.you && end() == ChessGame.End.NONE && !setup
+                && (online == null || online.live());
+    }
+
+    // ------------------------------------------------------------------ a friend's game
+
+    /** Show a game with a friend (the phone game waits, as it was). */
+    static void openOnline(ChessOnline.Game g) {
+        load();
+        cancelThinking();
+        if (online == null) aiSave = save;
+        online = g;
+        save = new Save();
+        save.level = -1;
+        save.you = g.you;
+        save.moves = new ArrayList<>(g.moves);
+        rebuild();
+        setup = picking = confirmNew = confirmResign = false;
+    }
+
+    private static void leaveOnline() {
+        if (online == null) return;
+        online = null;
+        confirmResign = false;
+        save = aiSave;
+        aiSave = null;
+        if (save != null) rebuild();
+        else game = null;
+    }
+
+    static boolean showing(ChessOnline.Game g) {
+        return online == g && !setup;
+    }
+
+    private static String opponent() {
+        return online != null ? People.name(online.other) : LEVELS[save.level];
     }
 
     private static void play(int m) {
         sans.add(game.san(m));
         save.moves.add(ChessGame.uci(m));
         game.play(m);
+        if (online != null) ChessOnline.move(online, m);
         lastFrom = ChessGame.from(m);
         lastTo = ChessGame.to(m);
         selected = promoFrom = promoTo = -1;
@@ -159,6 +203,15 @@ final class ChessApp {
     /** Each tick (Chess installed): the phone's move, thought out in the background. */
     static void tick() {
         if (!loaded) load();
+        if (online != null) {   // a friend's game: their moves come in through ChessOnline
+            if (online.moves.size() != save.moves.size()) {
+                boolean more = online.moves.size() > save.moves.size();
+                save.moves = new ArrayList<>(online.moves);
+                rebuild();
+                if (more) Sfx.play("block.wood.place", 1.3F, 0.6F);
+            }
+            return;
+        }
         if (save == null || game == null || setup) return;
         if (thinking && answerGen == generation) {
             thinking = false;
@@ -195,6 +248,10 @@ final class ChessApp {
         int W = PhoneUI.W, H = PhoneUI.H;
         c.fill(0, 0, W, H, Theme.bg, 0);
         PhoneUI.statusBar(c, Theme.txt);
+        if (picking) {
+            friends(c, W, H);
+            return;
+        }
         if (setup || save == null || game == null) {
             setup(c, W, H);
             return;
@@ -204,7 +261,7 @@ final class ChessApp {
         float bx = wide ? 4 : Math.round((W - sq * 8) / 2F), by = wide ? 13 : 33;
         if (!wide) {
             c.text(PhoneUI.bold("Chess"), 6, 17, Theme.txt, 1);
-            String lv = LEVELS[save.level];
+            String lv = PhoneUI.fit(c, opponent(), W - 50);
             c.text(lv, W - 6 - c.width(lv), 18, Theme.mut);
             c.fill(0, 30, W, 31, Theme.line, 1);
         }
@@ -215,7 +272,7 @@ final class ChessApp {
         if (wide) {
             c.text(PhoneUI.bold("Chess"), px, py, Theme.txt, 1);
             py += 10;
-            c.text(PhoneUI.fit(c, LEVELS[save.level], pw), px, py, Theme.mut);
+            c.text(PhoneUI.fit(c, opponent(), pw), px, py, Theme.mut);
             py += 13;
         }
         String status = status();
@@ -228,10 +285,36 @@ final class ChessApp {
             String last = ((n + 1) / 2) + (n % 2 == 1 ? ". " : "... ") + sans.get(n - 1);
             c.text(PhoneUI.fit(c, last, pw), px, py, Theme.mut);
         }
-        // the New game button
-        float b1y = H - 16, b0x = wide ? px : 5, b1x = wide ? W - 4 : W - 5;
+        // the New game button (with a friend: Back, and Resign or Accept)
+        float b1y = H - 16, b0x = wide ? px : 5, b1x = wide ? W - 4 : W - 5, mid = Math.round((b0x + b1x) / 2F);
+        if (online != null) {
+            ChessOnline.Game g = online;
+            Runnable back = () -> {
+                leaveOnline();
+                setup = true;
+                against = 1;
+            };
+            if (!g.mine && !g.accepted && !g.declined && !g.expired()) {
+                button(c, b0x, b1y, mid - 2, b1y + 13, "Decline", false, () -> {
+                    ChessOnline.decline(g.id);
+                    back.run();
+                });
+                button(c, mid + 2, b1y, b1x, b1y + 13, "Accept", true, () -> ChessOnline.accept(g.id));
+            } else if (g.live()) {
+                button(c, b0x, b1y, mid - 2, b1y + 13, "Back", false, back);
+                button(c, mid + 2, b1y, b1x, b1y + 13, confirmResign ? "Sure?" : "Resign", confirmResign, () -> {
+                    if (!confirmResign) confirmResign = true;
+                    else {
+                        confirmResign = false;
+                        ChessOnline.resign(g);
+                    }
+                });
+            } else button(c, b0x, b1y, b1x, b1y + 13, "Back", end() != ChessGame.End.NONE || g.resigned != 0, back);
+            return;
+        }
         button(c, b0x, b1y, b1x, b1y + 13, "New", end() != ChessGame.End.NONE, () -> {
             setup = true;
+            against = 0;
             pickLevel = save.level;
         });
     }
@@ -239,6 +322,15 @@ final class ChessApp {
     private static String status() {
         ChessGame.End e = end();
         boolean youMoved = game.side != save.you;   // the side that just moved is you
+        if (online != null) {
+            ChessOnline.Game g = online;
+            String them = People.name(g.other);
+            if (g.declined) return them + " declined";
+            if (!g.accepted) return g.expired() ? "Challenge expired" : g.mine ? "Waiting for " + them + " to accept" : them + " challenged you";
+            if (g.resigned == 1) return "You resigned";
+            if (g.resigned == -1) return them + " resigned. You win!";
+            if (e == ChessGame.End.NONE && game.side != save.you) return them + "'s move";
+        }
         return switch (e) {
             case MATE -> youMoved ? "Checkmate. You win!" : "Checkmate. You lose";
             case STALEMATE -> "Stalemate. Draw";
@@ -268,6 +360,17 @@ final class ChessApp {
                 if (s == checkKing) col = Canvas.lerp(col, 0xFFE0333F, 0.7F);
                 c.fill(x, y, x + sq, y + sq, col, 1);
             }
+        // the board's notation, in the corner squares' opposite colour: rank numbers down the left edge, file
+        // letters along the bottom (as you see the board: flipped when you're black)
+        for (int i = 0; i < 8; i++) {
+            int r = flip ? 7 - i : i, f = flip ? 7 - i : i;   // the rank shown on row i up from the bottom; the file on column i
+            int leftFile = flip ? 7 : 0, bottomRank = flip ? 7 : 0;
+            float ry = by + (7 - i) * sq, fx = bx + i * sq;
+            int rankCol = (r + leftFile) % 2 == 0 ? LIGHT : DARK, fileCol = (bottomRank + f) % 2 == 0 ? LIGHT : DARK;
+            c.text(net.minecraft.network.chat.Component.literal(String.valueOf(r + 1)).getVisualOrderText(), bx + 1, ry + 1, rankCol, 0.5F);
+            String file = String.valueOf((char) ('a' + f));
+            c.text(net.minecraft.network.chat.Component.literal(file).getVisualOrderText(), fx + sq - c.width(file) * 0.5F - 1, by + 8 * sq - 5, fileCol, 0.5F);
+        }
         // pieces
         c.exact(true);
         for (int s = 0; s < 64; s++) {
@@ -313,6 +416,8 @@ final class ChessApp {
             int[] kinds = {ChessGame.Q, ChessGame.R, ChessGame.B, ChessGame.N};
             float x = xy[0], y0 = Math.max(by, Math.min(by + sq * 4, xy[1]));
             c.fill(bx, by, bx + sq * 8, by + sq * 8, 0x66000000, 5);
+            // anywhere else: never mind (added first, so the four pieces' spots sit on top of it: the last added wins)
+            c.hit(bx, by, bx + sq * 8, by + sq * 8, p -> promoFrom = promoTo = -1);
             for (int i = 0; i < 4; i++) {
                 float y = y0 + i * sq;
                 boolean hot = PhoneUI.hover(x, y, x + sq, y + sq);
@@ -329,7 +434,6 @@ final class ChessApp {
                         }
                 });
             }
-            c.hit(bx, by, bx + sq * 8, by + sq * 8, p -> promoFrom = promoTo = -1);   // anywhere else: never mind
             return;
         }
         // input: click a piece, then where it goes; or drag it there
@@ -435,14 +539,39 @@ final class ChessApp {
         c.text(PhoneUI.bold("New game"), 6, 17, Theme.txt, 1);
         c.fill(0, 30, W, 31, Theme.line, 1);
         float y = wide ? 34 : 36, gap = wide ? 3 : 6;
-        c.text("Level", 6, y, Theme.mut);
-        y += 9;
-        y = choices(c, y, W, LEVELS, pickLevel, i -> pickLevel = i);
+        y = choices(c, y, W, new String[]{"Phone", "Friend"}, against, i -> against = i);
         y += gap;
+        if (against == 0) {
+            c.text("Level", 6, y, Theme.mut);
+            y += 9;
+            y = choices(c, y, W, LEVELS, pickLevel, i -> pickLevel = i);
+            y += gap;
+        }
         c.text("Play as", 6, y, Theme.mut);
         y += 9;
         y = choices(c, y, W, new String[]{"White", "Black", "Either"}, pickSide, i -> pickSide = i);
         float by0 = Math.min(H - 15, Math.max(y + 6, H - 34));
+        if (against == 1) {   // your games with friends (as many as fit; your move first), then Challenge
+            y += gap;
+            List<ChessOnline.Game> list = new ArrayList<>(ChessOnline.list());
+            list.sort((g1, g2) -> Boolean.compare(g2.myTurn(), g1.myTurn()));
+            for (ChessOnline.Game g : list) {
+                if (y + 13 > by0 - 3) break;
+                gameRow(c, g, y, W);
+                y += 14;
+            }
+            Runnable challenge = () -> {
+                picking = true;
+                search.set("");
+                pickScroll = 0;
+            };
+            if (save != null && game != null) {
+                float mid = Math.round(W / 2F);
+                button(c, 5, by0, mid - 2, by0 + 13, "Back", false, () -> setup = false);
+                button(c, mid + 2, by0, W - 5, by0 + 13, "Challenge", true, challenge);
+            } else button(c, 5, by0, W - 5, by0 + 13, "Challenge", true, challenge);
+            return;
+        }
         // a game going on (not over, with moves made): ask before throwing it away
         boolean inPlay = save != null && game != null && !save.moves.isEmpty() && end() == ChessGame.End.NONE;
         Runnable start = inPlay ? () -> confirmNew = true : ChessApp::newGame;
@@ -455,6 +584,78 @@ final class ChessApp {
             button(c, mid + 2, by0, W - 5, by0 + 13, "Start", true, start);
         } else button(c, 5, by0, W - 5, by0 + 13, "Start", true, start);
         if (confirmNew) confirm(c, W, H);
+    }
+
+    /** One game with a friend: their head and name, and where it's at. Tap to open it. */
+    private static void gameRow(Canvas c, ChessOnline.Game g, float y, int W) {
+        String st;
+        int col = Theme.mut;
+        if (!g.accepted) {
+            st = g.mine ? "Waiting" : "Invite";
+            if (!g.mine) col = Theme.accent;
+        } else if (g.resigned != 0) st = g.resigned == 1 ? "Lost" : "Won";
+        else {
+            ChessGame b = g.board();
+            ChessGame.End e = b.end();
+            if (e == ChessGame.End.MATE) st = b.side == g.you ? "Lost" : "Won";
+            else if (e != ChessGame.End.NONE) st = "Draw";
+            else if (b.side == g.you) {
+                st = "Your move";
+                col = Theme.accent;
+            } else st = "Their move";
+        }
+        boolean hot = PhoneUI.hover(4, y, W - 4, y + 13);
+        c.round(4, y, W - 4, y + 13, 2, hot ? Theme.hover : Theme.card, 1);
+        c.face(People.skin(g.other), 6, y + 2.5F, 8, 2);
+        float sw = c.width(st);
+        c.text(PhoneUI.fit(c, People.name(g.other), W - 26 - sw), 17, y + 3, Theme.txt);
+        c.text(st, W - 7 - sw, y + 3, col);
+        c.hit(4, y, W - 4, y + 13, p -> openOnline(g));
+    }
+
+    /** Pick a friend to challenge. */
+    private static void friends(Canvas c, int W, int H) {
+        PhoneUI.backButton(c, "Back", () -> picking = false);
+        var t = PhoneUI.bold("Challenge");
+        c.text(t, (W - c.width(t)) / 2F, 18, Theme.txt, 1);
+        PhoneUI.searchBar(c, search, 29);
+        float top = 45, row = 22;
+        c.clip(top, H);
+        float y = top + 2 - Math.round(pickScroll);
+        String q = search.get().trim().toLowerCase(java.util.Locale.ROOT);
+        List<java.util.UUID> list = new ArrayList<>();
+        for (java.util.UUID f : EssentialBridge.relations(EssentialBridge.Rel.FRIENDS))
+            if (q.isEmpty() || People.name(f).toLowerCase(java.util.Locale.ROOT).contains(q)) list.add(f);
+        if (list.isEmpty()) {
+            String m = q.isEmpty() ? "Add Essential friends to play" : "No results";
+            c.text(m, (W - c.width(m)) / 2F, H / 2F, Theme.mut);
+        }
+        for (java.util.UUID f : list) {
+            boolean hot = PhoneUI.my >= top && PhoneUI.hover(0, y, W, y + row);
+            if (hot) c.fill(0, y, W, y + row, Theme.hover, 1);
+            c.face(People.skin(f), 5, y + 3, 16, 2);
+            String name = People.name(f);
+            c.text(PhoneUI.fit(c, name, W - 40), 26, y + 7, Theme.txt);
+            if (Seen.has(f)) {   // seen with the phone, so they can play
+                c.exact(true);
+                c.image(HeldRender.PHONE_TEX, 26 + Math.min(c.width(name), W - 40) + 3, y + 7, 8, 8, 2);
+                c.exact(false);
+            }
+            c.hit(0, y, W, y + row, p -> {
+                picking = false;
+                ChessOnline.challenge(f, pickSide);
+            });
+            c.fill(26, y + row - 1, W, y + row, Theme.line, 1);
+            y += row;
+        }
+        c.noClip();
+        pickMax = Math.max(0, y + Math.round(pickScroll) - H + 2);
+        pickScroll = Math.min(pickScroll, pickMax);
+        PhoneUI.scrollbar(c, top, H, pickScroll, pickMax, v -> pickScroll = v);
+    }
+
+    static void scroll(double amount) {
+        if (picking) pickScroll = Math.max(0, Math.min(pickMax, pickScroll - (float) amount * 11));
     }
 
     /** "Start a new game?": the one going on is lost. */

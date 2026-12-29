@@ -547,10 +547,11 @@ final class SettingsApp {
     }
 
     private static float general(Canvas c, float y) {
-        card(c, y, ROW * 3);
+        card(c, y, ROW * 4);
         y = toggle(c, y, "24-Hour Time", PhoneConfig.clock24, v -> PhoneConfig.clock24 = v, true);
         y = toggle(c, y, "Hide Crosshair", PhoneConfig.hideCrosshair, v -> PhoneConfig.hideCrosshair = v, true);
-        y = toggle(c, y, "Lock Screen", PhoneConfig.lockScreen, v -> PhoneConfig.lockScreen = v, false);
+        y = toggle(c, y, "Lock Screen", PhoneConfig.lockScreen, v -> PhoneConfig.lockScreen = v, true);
+        y = toggle(c, y, "Lite Mode", PhoneConfig.lite, v -> PhoneConfig.lite = v, false);   // for slower computers
         return y + 6;
     }
 
@@ -559,12 +560,13 @@ final class SettingsApp {
         card(c, y, ROW * 2 + 2);
         y = value(c, y, "SteadyHold", PhoneConfig.steadyHold + "%", false);
         y = slider(c, y, 0, 100, PhoneConfig.steadyHold, v -> PhoneConfig.steadyHold = v, false) + 8;
-        card(c, y, ROW * 5);
+        card(c, y, ROW * 6);
         y = keyRow(c, y, "Hold Phone", Phone.holdKey, true);
         y = keyRow(c, y, "Look Around", Phone.lookKey, true);
         y = toggle(c, y, "Toggle Look Around", PhoneConfig.lookToggle, v -> PhoneConfig.lookToggle = v, true);
         y = keyRow(c, y, "Landscape", Phone.landscapeKey, true);
-        y = keyRow(c, y, "Switch Hand", Phone.handKey, false);
+        y = keyRow(c, y, "Switch Hand", Phone.handKey, true);
+        y = keyRow(c, y, "Play Mode", Phone.playKey, false);
         return y + 6;
     }
 

@@ -11,8 +11,16 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.ConnectScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.multiplayer.PlayerInfo;
+import net.minecraft.client.multiplayer.ServerData;
+import net.minecraft.client.multiplayer.ServerList;
+import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.util.Util;
+import net.minecraft.world.level.storage.LevelResource;
+import net.minecraft.world.level.storage.LevelSummary;
 
 /**
  * Server: who's on (you first), their ping and how long they've been on, and a ping for when someone joins. How long
@@ -22,6 +30,7 @@ final class ServerApp {
     private static final Map<UUID, Long> since = new HashMap<>();
     private static final Set<UUID> before = new HashSet<>();   // already on when you joined
     private static Set<UUID> last = new HashSet<>();
+    private static final Map<UUID, String> names = new HashMap<>();   // who was on last tick, by name (to say who left)
     private static long joinedAt;
     private static float scroll, maxScroll;
     private static final TextField add = new TextField(false, 16);
@@ -34,8 +43,20 @@ final class ServerApp {
     private ServerApp() {
     }
 
+    // the pages: who's on, your worlds, your servers
+    private static int tab;
+    private static final String[] TABS = {"Players", "Single", "Multi"};
+    private static List<LevelSummary> worlds;     // null: loading
+    private static boolean worldsFailed;
+    private static List<ServerData> servers;
+    // switching: asked first, then done at the start of a tick, one at a time
+    private static String askTitle, askWhat;
+    private static Runnable askJoin, pendingJoin;
+    private static boolean switching;
+
     static void reset() {
         scroll = 0;
+        askJoin = null;
         add.set("");
         search.set("");
     }
@@ -44,6 +65,7 @@ final class ServerApp {
         since.clear();
         before.clear();
         last = new HashSet<>();
+        names.clear();
         joinedAt = 0;
     }
 
@@ -84,6 +106,10 @@ final class ServerApp {
 
     /** Each tick: notice who joined and left. */
     static void tick(Minecraft mc) {
+        if (pendingJoin != null && !switching) {   // as a task of its own, like the game's own disconnects (not inside the phone's tick)
+            switching = true;
+            mc.schedule(() -> switchNow(mc));
+        }
         var conn = mc.getConnection();
         if (conn == null || mc.player == null) return;
         long now = Util.getMillis();
@@ -107,7 +133,14 @@ final class ServerApp {
         for (UUID id : last) if (!on.contains(id)) {   // left: a fresh count next time
             since.remove(id);
             before.remove(id);
+            String name = names.get(id);
+            if (name != null && alerting(name) && HomeScreen.installed("server") && now - joinedAt >= 4000) {
+                Banners.alert(id, name, "Left the server");
+                Sfx.notify(0.9F);
+            }
         }
+        names.clear();
+        for (PlayerInfo p : conn.getListedOnlinePlayers()) names.put(p.getProfile().id(), p.getProfile().name());
         last = on;
     }
 
@@ -129,7 +162,18 @@ final class ServerApp {
         Collection<PlayerInfo> all = conn.getListedOnlinePlayers();
         String count = all.size() + " on";
         c.text(count, W - 6 - c.width(count), 18, Theme.mut);
-        PhoneUI.searchBar(c, search, 29);
+        tabs(c, W);
+        if (tab == 1) {
+            worldsPage(c, W, H, mc);
+            confirm(c, W, H);
+            return;
+        }
+        if (tab == 2) {
+            serversPage(c, W, H, mc);
+            confirm(c, W, H);
+            return;
+        }
+        PhoneUI.searchBar(c, search, 44);
         String query = search.get().trim().toLowerCase(Locale.ROOT);
         String where = mc.getSingleplayerServer() != null ? "Single player" : mc.getCurrentServer() != null ? mc.getCurrentServer().name : "";
 
@@ -152,7 +196,7 @@ final class ServerApp {
         for (PlayerInfo p : list) onNames.add(p.getProfile().name().toLowerCase(Locale.ROOT));
         for (String a : alerts()) if (!onNames.contains(a) && (query.isEmpty() || a.contains(query))) away.add(a);
 
-        float top = 45, row = 20;
+        float top = 60, row = 20;
         float content = 12 + list.size() * row + 16 + away.size() * 14 + 20;
         maxScroll = Math.max(0, content - (H - top));
         scroll = Math.min(scroll, maxScroll);
@@ -188,7 +232,7 @@ final class ServerApp {
                     bell(c, bellX, bellY, on ? Theme.accent : hot ? Theme.mut : Theme.line, on);
                     c.hit(bellX - 2, y, bellX + 9, y + row, q -> {
                         setAlert(name, !alerting(name));
-                        PhoneUI.toast(alerting(name) ? "Ping when " + name + " joins" : "No ping for " + name);
+                        PhoneUI.toast(alerting(name) ? "Ping when " + name + " joins or leaves" : "No ping for " + name);
                     });
                 }
                 c.text(PhoneUI.fit(c, name + (mine ? " (you)" : ""), nameRoom), 24, y + 2, Theme.txt);
@@ -202,7 +246,7 @@ final class ServerApp {
         y += 4;
         c.fill(5, y, W - 5, y + 1, Theme.line, 1);
         y += 4;
-        c.text(PhoneUI.fit(c, "Ping when they join", W - 10), 5, y, Theme.mut);
+        c.text(PhoneUI.fit(c, "Ping when they join or leave", W - 10), 5, y, Theme.mut);
         y += 12;
         for (String a : away) {
             if (y + 14 >= top && y <= H) {
@@ -227,6 +271,221 @@ final class ServerApp {
         });
         c.noClip();
         PhoneUI.scrollbar(c, top, H, scroll, maxScroll, v -> scroll = v);
+    }
+
+    // ------------------------------------------------------------------ switching worlds and servers
+
+    private static void tabs(Canvas c, int W) {
+        float y = 29, gap = 2, tw = (W - 8 - 2 * gap) / 3F;
+        for (int i = 0; i < 3; i++) {
+            float x0 = Math.round(4 + i * (tw + gap)), x1 = Math.round(4 + i * (tw + gap) + tw);
+            boolean on = tab == i, hot = PhoneUI.hover(x0, y, x1, y + 12);
+            c.round(x0, y, x1, y + 12, 2, on ? Theme.accent : hot ? Theme.hover : Theme.section, 1);
+            String l = PhoneUI.fit(c, TABS[i], x1 - x0 - 2);
+            c.text(l, Math.round((x0 + x1 - c.width(l)) / 2), y + 2, on ? Theme.onAccent : Theme.txt);
+            final int t = i;
+            c.hit(x0, y, x1, y + 12, p -> {
+                if (tab == t) return;
+                tab = t;
+                scroll = 0;
+                if (t == 1) loadWorlds();
+                if (t == 2) loadServers();
+            });
+        }
+    }
+
+    private static void loadWorlds() {
+        worlds = null;
+        worldsFailed = false;
+        Minecraft mc = Minecraft.getInstance();
+        try {
+            mc.getLevelSource().loadLevelSummaries(mc.getLevelSource().findLevelCandidates()).whenComplete((list, err) -> mc.execute(() -> {
+                if (err != null || list == null) worldsFailed = true;
+                else worlds = new ArrayList<>(list);
+            }));
+        } catch (Exception e) {
+            worldsFailed = true;
+        }
+    }
+
+    private static void loadServers() {
+        ServerList l = new ServerList(Minecraft.getInstance());
+        l.load();
+        servers = new ArrayList<>();
+        for (int i = 0; i < l.size(); i++) servers.add(l.get(i));
+    }
+
+    /** The world you're in (its folder), or null on a server. */
+    private static String currentWorld(Minecraft mc) {
+        var sp = mc.getSingleplayerServer();
+        if (sp == null) return null;
+        try {
+            var root = sp.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize();
+            return root.getFileName() != null ? root.getFileName().toString() : null;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static String here(Minecraft mc) {
+        if (mc.getSingleplayerServer() != null) return "your world";
+        return mc.getCurrentServer() != null ? mc.getCurrentServer().name : "this server";
+    }
+
+    private static void worldsPage(Canvas c, int W, int H, Minecraft mc) {
+        if (worlds == null && !worldsFailed) loadWorlds();
+        float top = 44, row = 22;
+        if (worlds == null) {
+            String m = worldsFailed ? "Couldn't read your worlds" : "Loading...";
+            c.text(m, (W - c.width(m)) / 2F, H / 2F, Theme.mut);
+            return;
+        }
+        if (worlds.isEmpty()) {
+            String m = "No worlds yet";
+            c.text(m, (W - c.width(m)) / 2F, H / 2F, Theme.mut);
+            return;
+        }
+        String cur = currentWorld(mc);
+        maxScroll = Math.max(0, worlds.size() * row + 4 - (H - top));
+        scroll = Math.min(scroll, maxScroll);
+        c.clip(top, H);
+        float y = top + 2 - Math.round(scroll);
+        java.time.format.DateTimeFormatter fmt = java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ROOT);
+        for (LevelSummary w : worlds) {
+            if (y + row >= top && y <= H) {
+                boolean playing = w.getLevelId().equals(cur), locked = w.isLocked() && !playing;
+                boolean hot = !playing && !locked && PhoneUI.my >= top && PhoneUI.hover(0, y, W, y + row);
+                if (playing) c.fill(0, y, W, y + row, Canvas.lerp(Theme.bg, Theme.accent, 0.12F), 1);
+                else if (hot) c.fill(0, y, W, y + row, Theme.hover, 1);
+                c.text(PhoneUI.fit(c, w.getLevelName(), W - 12), 6, y + 3, locked ? Theme.mut : Theme.txt);
+                String sub = playing ? "Playing" : locked ? "Open somewhere else" : w.getLastPlayed() > 0
+                        ? java.time.Instant.ofEpochMilli(w.getLastPlayed()).atZone(java.time.ZoneId.systemDefault()).format(fmt) : "";
+                c.text(PhoneUI.fit(c, sub, W - 12), 6, y + 12, playing ? Theme.accent : Theme.mut);
+                c.fill(6, y + row - 1, W, y + row, Theme.line, 1);
+                if (!playing && !locked) {
+                    String id = w.getLevelId(), name = w.getLevelName();
+                    c.hit(0, Math.max(y, top), W, y + row, p -> ask("Open " + name + "?", leaving(mc), () -> {
+                        Minecraft m = Minecraft.getInstance();
+                        m.createWorldOpenFlows().openWorld(id, () -> m.gui.setScreen(new TitleScreen()));
+                    }));
+                }
+            }
+            y += row;
+        }
+        c.noClip();
+        PhoneUI.scrollbar(c, top, H, scroll, maxScroll, v -> scroll = v);
+    }
+
+    private static void serversPage(Canvas c, int W, int H, Minecraft mc) {
+        if (servers == null) loadServers();
+        float top = 44, row = 22;
+        if (servers.isEmpty()) {
+            String m = "No servers saved";
+            c.text(m, (W - c.width(m)) / 2F, H / 2F, Theme.mut);
+            return;
+        }
+        ServerData cur = mc.getSingleplayerServer() == null ? mc.getCurrentServer() : null;
+        maxScroll = Math.max(0, servers.size() * row + 4 - (H - top));
+        scroll = Math.min(scroll, maxScroll);
+        c.clip(top, H);
+        float y = top + 2 - Math.round(scroll);
+        for (ServerData sd : servers) {
+            if (y + row >= top && y <= H) {
+                boolean on = cur != null && cur.ip.equalsIgnoreCase(sd.ip);
+                boolean hot = !on && PhoneUI.my >= top && PhoneUI.hover(0, y, W, y + row);
+                if (on) c.fill(0, y, W, y + row, Canvas.lerp(Theme.bg, Theme.accent, 0.12F), 1);
+                else if (hot) c.fill(0, y, W, y + row, Theme.hover, 1);
+                c.text(PhoneUI.fit(c, sd.name, W - 12), 6, y + 3, Theme.txt);
+                c.text(PhoneUI.fit(c, on ? "Connected" : sd.ip, W - 12), 6, y + 12, on ? Theme.accent : Theme.mut);
+                c.fill(6, y + row - 1, W, y + row, Theme.line, 1);
+                if (!on) {
+                    String name = sd.name, ip = sd.ip;
+                    c.hit(0, Math.max(y, top), W, y + row, p -> ask("Join " + name + "?", leaving(mc), () -> {
+                        Minecraft m = Minecraft.getInstance();
+                        ServerData target = new ServerData(name, ip, ServerData.Type.OTHER);
+                        for (ServerData s2 : servers) if (s2.ip.equals(ip) && s2.name.equals(name)) target = s2;   // its saved settings (resource packs...)
+                        ConnectScreen.startConnecting(new TitleScreen(), m, ServerAddress.parseString(ip), target, false, null);
+                    }));
+                }
+            }
+            y += row;
+        }
+        c.noClip();
+        PhoneUI.scrollbar(c, top, H, scroll, maxScroll, v -> scroll = v);
+    }
+
+    /** What leaving where you are means, for the question. */
+    private static String leaving(Minecraft mc) {
+        var sp = mc.getSingleplayerServer();
+        if (sp != null) return sp.isPublished() ? "Your world is saved first. Players in it will be disconnected." : "Your world is saved first.";
+        return "You'll leave " + here(mc) + ".";
+    }
+
+    private static void ask(String title, String what, Runnable join) {
+        askTitle = title;
+        askWhat = what;
+        askJoin = join;
+    }
+
+    /** "Open X?" over the page: Cancel / Go. */
+    private static void confirm(Canvas c0, int W, int H) {
+        if (askJoin == null) return;
+        Canvas c = c0.overlay(0.6F);
+        c.fill(0, 0, W, H, 0xB0000000, 1);
+        c.hit(0, 0, W, H, p -> askJoin = null);
+        float bw = Math.min(W - 12, 130), x0 = Math.round((W - bw) / 2F), x1 = x0 + bw;
+        List<String> lines = PhoneUI.wrap(askWhat, (int) bw - 10);
+        float bh = 30 + lines.size() * 9 + 16, y0 = Math.round((H - bh) / 2F);
+        c.round(x0, y0, x1, y0 + bh, 3, Theme.card, 2);
+        c.hit(x0, y0, x1, y0 + bh, p -> {
+        });
+        var t = PhoneUI.bold(PhoneUI.fit(c, askTitle, bw - 10));
+        c.text(t, Math.round((W - c.width(t)) / 2F), y0 + 6, Theme.txt, 1);
+        for (int i = 0; i < lines.size(); i++) c.text(lines.get(i), Math.round((W - c.width(lines.get(i))) / 2F), y0 + 19 + i * 9, Theme.mut);
+        float mid = Math.round((x0 + x1) / 2F), by = y0 + bh - 17;
+        boolean ch = PhoneUI.hover(x0 + 4, by, mid - 2, by + 13), gh = PhoneUI.hover(mid + 2, by, x1 - 4, by + 13);
+        c.round(x0 + 4, by, mid - 2, by + 13, 2, ch ? Theme.hover : Theme.section, 3);
+        c.round(mid + 2, by, x1 - 4, by + 13, 2, gh ? Theme.dark(Theme.accent) : Theme.accent, 3);
+        c.text("Cancel", Math.round((x0 + 4 + mid - 2 - c.width("Cancel")) / 2F), by + 3, Theme.txt);
+        c.text("Go", Math.round((mid + 2 + x1 - 4 - c.width("Go")) / 2F), by + 3, Theme.onAccent);
+        c.hit(x0 + 4, by, mid - 2, by + 13, p -> askJoin = null);
+        c.hit(mid + 2, by, x1 - 4, by + 13, p -> {
+            if (switching || pendingJoin != null) return;   // one at a time
+            pendingJoin = askJoin;
+            askJoin = null;
+        });
+        c.flush();
+    }
+
+    /**
+     * Leave, then go. Leaving is the game's own Save and Quit: a world is saved in full, and its server stopped,
+     * before anything else is opened, so nothing can be carried or doubled between worlds. Done at the start of a
+     * tick (not mid-click), once.
+     */
+    private static void switchNow(Minecraft mc) {
+        Runnable join = pendingJoin;
+        pendingJoin = null;
+        if (join == null) {
+            switching = false;
+            return;
+        }
+        try {
+            Phone.putAwayNow();
+            if (mc.level != null) mc.disconnectFromWorld(ClientLevel.DEFAULT_QUIT_MESSAGE);   // waits for the world to finish saving
+            if (mc.getSingleplayerServer() != null && !mc.getSingleplayerServer().isShutdown()) {   // somehow still running: don't open another
+                Phone.LOG.warn("World still saving; not switching");
+                return;
+            }
+            join.run();
+        } catch (Throwable t) {
+            Phone.LOG.warn("Couldn't switch: {}", t.toString());
+            mc.gui.setScreen(new TitleScreen());
+        } finally {
+            switching = false;
+            worlds = null;
+            servers = null;
+            tab = 0;
+        }
     }
 
     /** A 7 x 7 bell (filled when the ping is on). */

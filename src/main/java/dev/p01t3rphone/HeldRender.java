@@ -86,10 +86,52 @@ public final class HeldRender {
     }
 
     /** Vanilla's "inverse arm height": 0 = fully raised, 1 = out of view. */
+    /** How much of the hands' sway and walking bob is left: SteadyHold's share, none in Play mode. */
+    public static float sway() {
+        return Phone.playing() ? 0 : 1 - PhoneConfig.steadyHold / 100F;
+    }
+
     public static float lowered(float partialTicks) {
         float a = Phone.prevAnim + (Phone.anim - Phone.prevAnim) * partialTicks;
         a = Math.max(0, Math.min(1, a));
-        return 1 - a * a * (3 - 2 * a);
+        return Math.max(1 - a * a * (3 - 2 * a), swapDrop());
+    }
+
+    // switching hands: the phone dips out of view, changes hands at the bottom, and comes back up
+    private static final float SWAP_MS = 340F;
+    private static long swapAt = -1;
+    private static int swapTo;
+    private static boolean swapped;
+
+    /** The hand key while the phone's out: changes hands with the dip (more presses go on to the next hand). */
+    public static void swapHand(int to) {
+        swapTo = to;
+        if (swapAt < 0 || swapped) {   // not dipping yet, or already back on the way up: dip again
+            swapAt = net.minecraft.util.Util.getMillis();
+            swapped = false;
+        }
+    }
+
+    /** The hand the phone's going to (where another press of the hand key starts from). */
+    public static int handAfterSwap() {
+        return swapAt >= 0 && !swapped ? swapTo : PhoneConfig.hand;
+    }
+
+    private static float swapDrop() {
+        if (swapAt < 0) return 0;
+        float t = (net.minecraft.util.Util.getMillis() - swapAt) / SWAP_MS;
+        if (t >= 0.5F && !swapped) {   // out of view: change hands
+            swapped = true;
+            PhoneConfig.hand = swapTo;
+            PhoneConfig.save();
+        }
+        if (t >= 1) {
+            swapAt = -1;
+            swapped = false;
+            return 0;
+        }
+        float k = t < 0.5F ? t / 0.5F : (1 - t) / 0.5F;
+        return 0.85F * k * k * (3 - 2 * k);
     }
 
     // the hands shaking when you're hurt: how much (eased), and the next buzz
@@ -238,6 +280,7 @@ public final class HeldRender {
         Matrix3f h = new Matrix3f(m.m00(), m.m01(), m.m03(), m.m10(), m.m11(), m.m13(), m.m30(), m.m31(), m.m33());
         if (Math.abs(h.determinant()) < 1e-12F) return;
         inverse.set(h).invert();
+        PhoneShot.remember(m);
         w0 = m.m03();
         w1 = m.m13();
         w2 = m.m33();

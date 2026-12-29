@@ -146,7 +146,7 @@ final class SelfieWorld {
     /** A few milliseconds more of the build; when it's done it becomes the one drawn. */
     private static void step(ClientLevel level) {
         int[] o = order();
-        long until = System.nanoTime() + BUDGET_NS;
+        long until = System.nanoTime() + (PhoneConfig.lite ? BUDGET_NS / 3 : BUDGET_NS);   // Lite mode: builds slower, costs less a frame
         Minecraft mc = Minecraft.getInstance();
         var models = mc.getModelManager().getBlockStateModelSet();
         var colors = mc.getBlockColors();

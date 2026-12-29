@@ -691,7 +691,7 @@ public final class EssentialBridge {
         Object chat = chatManager;
         if (chat == null) return false;
         try {
-            call(chat, "sendMessage", channelId, text, (Long) replyTo, null);
+            call(chat, "sendMessage", channelId, text, (Long) replyTo, sent(text));
             return true;
         } catch (Throwable t) {
             logOnce("Couldn't send a reply through Essential", t);
@@ -729,12 +729,23 @@ public final class EssentialBridge {
         Object chat = chatManager;
         if (chat == null) return false;
         try {
-            call(chat, "sendMessage", channelId, text);
+            call(chat, "sendMessage", channelId, text, (Long) null, sent(text));
             return true;
         } catch (Throwable t) {
             logOnce("Couldn't send through Essential", t);
             return false;
         }
+    }
+
+    /** Essential's answer to a sent message: if its server turned it down, say so (it would just vanish). */
+    private static java.util.function.Consumer<Object> sent(String text) {
+        return answer -> {
+            Object packet = answer instanceof java.util.Optional<?> o ? o.orElse(null) : answer;
+            if (packet != null && !packet.getClass().getSimpleName().equals("ResponseActionPacket")) return;   // the message itself: sent
+            if (packet != null && Boolean.TRUE.equals(safe(() -> call(packet, "isSuccessful")))) return;
+            Object why = packet == null ? null : safe(() -> call(packet, "getErrorMessage"));
+            Minecraft.getInstance().execute(() -> PhoneUI.sendFailed(text, why instanceof String s && !s.isBlank() ? s : null));
+        };
     }
 
     public static void markRead(long channelId, long lastMessageId) {
