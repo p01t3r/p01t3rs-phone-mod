@@ -25,7 +25,7 @@ public abstract class HudMixin {
     @Redirect(method = "extractItemHotbar", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;blitSprite(Lnet/minecraft/client/gui/GuiPipeline;Lnet/minecraft/resources/Identifier;IIII)V"))
     private void p01t3rphone$selection(GuiGraphicsExtractor g, GuiPipeline pipeline, Identifier sprite, int x, int y, int w, int h) {
-        if (Phone.held() && sprite.getPath().equals("hud/hotbar_selection")) return;
+        if (Phone.held() && !Phone.inOffHand() && sprite.getPath().equals("hud/hotbar_selection")) return;   // main hand free: keep it
         g.blitSprite(pipeline, sprite, x, y, w, h);
     }
 
