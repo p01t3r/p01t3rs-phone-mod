@@ -10,6 +10,8 @@
     "ChatListenerMixin",
     "ChatComponentMixin",
     "HudAccessor",
+    "HudShotMixin",
+    "ArmItemInvoker",
     "CameraMixin",
     "PipAccessor",
     "GuiRendererMixin",
