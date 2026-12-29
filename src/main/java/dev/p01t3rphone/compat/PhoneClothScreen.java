@@ -65,7 +65,7 @@ public final class PhoneClothScreen {
         gen.addEntry(e.startIntSlider(t("SteadyHold"), PhoneConfig.steadyHold, 0, 100).setDefaultValue(0)
                 .setTextGetter(v -> t(v + "%")).setTooltip(t("100% = no bobbing while holding the phone."))
                 .setSaveConsumer(v -> PhoneConfig.steadyHold = v).build());
-        gen.addEntry(e.startBooleanToggle(t("Toggle Look Around"), PhoneConfig.lookToggle).setDefaultValue(false)
+        gen.addEntry(e.startBooleanToggle(t("Toggle Look Around"), PhoneConfig.lookToggle).setDefaultValue(true)
                 .setTooltip(t("On: press the Look Around key to look, press again to stop. Off: hold it."))
                 .setSaveConsumer(v -> PhoneConfig.lookToggle = v).build());
         gen.addEntry(e.startBooleanToggle(t("Phone icon on nametags"), PhoneConfig.iconNametag).setDefaultValue(true)
@@ -76,6 +76,9 @@ public final class PhoneClothScreen {
                 .setSaveConsumer(v -> PhoneConfig.hideCrosshair = v).build());
         gen.addEntry(e.startBooleanToggle(t("Lock screen"), PhoneConfig.lockScreen).setDefaultValue(true)
                 .setSaveConsumer(v -> PhoneConfig.lockScreen = v).build());
+        gen.addEntry(e.startBooleanToggle(t("Lite Mode"), PhoneConfig.lite).setDefaultValue(false)
+                .setTooltip(t("For slower computers: less background work and the selfie view filling in more slowly."))
+                .setSaveConsumer(v -> PhoneConfig.lite = v).build());
         gen.addEntry(e.startBooleanToggle(t("Notification banners"), PhoneConfig.banners).setDefaultValue(true)
                 .setSaveConsumer(v -> PhoneConfig.banners = v).build());
         String[] corners = {"Top Right", "Top Left", "Top Middle", "Bottom Right", "Bottom Left"};
