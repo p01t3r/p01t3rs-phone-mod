@@ -83,6 +83,10 @@ The jar ends up in `build/libs/`. Versions are set in `gradle.properties`. Make 
 
 The code is in three parts: `src/main` runs on both versions, `src/v263` and `src/v264` hold the few pieces that differ, and the mod picks the right one when the game starts. Loom builds the first two against 26.3. The 26.4 part is compiled against 26.4.1's own jars: set `mc264_classpath` in `gradle.properties` (or pass `-Pmc264_classpath=...`) to the 26.4.1 client jar and its libraries. Without it the jar only runs on 26.3.
 
+## Reading the code
+
+New here? [CODE_GUIDE.md](CODE_GUIDE.md) explains where to start, what every file does, and how to add an app.
+
 ## Notes
 
 - This mod is not affiliated with Essential, Simple Voice Chat, MCEF Modern, Xaero, Voxy, Spotify or Mojang. It talks to other mods only through reflection at runtime (and one optional, safely skipped hook into Essential's message notifications), and contains none of their code.
