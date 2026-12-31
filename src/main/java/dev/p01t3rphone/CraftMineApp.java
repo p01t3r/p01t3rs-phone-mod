@@ -470,7 +470,8 @@ public final class CraftMineApp {
         // crosshair
         float cx = Math.round(W / 2F), cy = Math.round((top + bottom) / 2F);
         c.fill(cx - 3.5F, cy - 0.5F, cx + 3.5F, cy + 0.5F, 0xDDFFFFFF, 4);
-        c.fill(cx - 0.5F, cy - 3.5F, cx + 0.5F, cy + 3.5F, 0xDDFFFFFF, 4);
+        c.fill(cx - 0.5F, cy - 3.5F, cx + 0.5F, cy - 0.5F, 0xDDFFFFFF, 4);   // in two, so the middle isn't drawn twice
+        c.fill(cx - 0.5F, cy + 0.5F, cx + 0.5F, cy + 3.5F, 0xDDFFFFFF, 4);
         hotbar(c, W, top, bottom);
         if (inventory) inventory(c, W, H, top);
         else if (!locked) {   // the mouse is free: say how to get back in

@@ -207,7 +207,7 @@ final class NotesApp {
             String body = plain(note).strip();
             String rest = body.contains("\n") ? body.split("\n", 2)[1].replace('\n', ' ').strip() : "";
             c.text(PhoneUI.fit(c, rest.isEmpty() ? "No additional text" : rest, W - 10), 5, y + 12, Theme.mut);
-            c.fill(5, y + row - 1, W, y + row, Theme.line, 1);
+            c.fill(5, y + row - 1, W, y + row, Theme.line, 2);
             final int idx = i;
             c.hit(0, y, W, y + row, p -> {
                 open = idx;

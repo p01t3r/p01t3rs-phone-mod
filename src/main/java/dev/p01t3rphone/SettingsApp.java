@@ -541,7 +541,7 @@ final class SettingsApp {
         int W = PhoneUI.W;
         float tx0 = W - 7 - 24;
         c.text(PhoneUI.fit(c, label, tx0 - 13), 9, y + 4, Theme.txt);
-        c.image(on ? Tex.TOGGLE_ON : Tex.TOGGLE_OFF, tx0, y, 24, 16, 3);
+        c.image(on ? Tex.TOGGLE_ON : Tex.TOGGLE_OFF, tx0, y, 24, 16, 4);
         if (sep) separator(c, y, 9);
         c.hit(4, y, W - 4, y + ROW, p -> setter.accept(!on));
         return y + ROW;
@@ -623,7 +623,7 @@ final class SettingsApp {
     }
 
     private static void separator(Canvas c, float y, float x0) {
-        c.fill(x0, y + ROW - 1, PhoneUI.W - 4, y + ROW, Theme.line, 2);
+        c.fill(x0, y + ROW - 1, PhoneUI.W - 4, y + ROW, Theme.line, 3);
     }
 
     private static boolean rowHot(float y, float h) {
@@ -677,7 +677,7 @@ final class SettingsApp {
         int W = PhoneUI.W;
         float tx0 = W - 7 - 24;
         c.text(PhoneUI.fit(c, label, tx0 - 13), 9, y + 4, Theme.txt);
-        c.image(on ? Tex.TOGGLE_ON : Tex.TOGGLE_OFF, tx0, y, 24, 16, 3);   // 24x16, the switch fills its middle 12 rows
+        c.image(on ? Tex.TOGGLE_ON : Tex.TOGGLE_OFF, tx0, y, 24, 16, 4);   // 24x16, the switch fills its middle 12 rows
         if (sep) separator(c, y, 9);
         c.hit(4, y, W - 4, y + ROW, p -> set(() -> setter.accept(!on)));
         return y + ROW;

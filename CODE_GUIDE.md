@@ -2,7 +2,7 @@
 
 A map of the source, for anyone who wants to look around or change something. You don't need any of this to use the mod.
 
-This guide describes version **1.64.0**, the version in this repository. Almost every file also starts with a comment that says what it does.
+This guide describes version **1.64.1**, the version in this repository. Almost every file also starts with a comment that says what it does.
 
 ## Start here
 

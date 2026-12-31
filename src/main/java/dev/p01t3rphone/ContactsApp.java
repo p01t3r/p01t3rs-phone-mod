@@ -201,7 +201,7 @@ final class ContactsApp {
         if (on != null) c.image(on ? Tex.ONLINE : Tex.OFFLINE, 15, y, 8, 8, 4);
         c.text(PhoneUI.fit(c, People.name(u), W - 30), 24, y + (sub == null ? 7 : 3), Theme.txt);
         if (sub != null && !sub.isEmpty()) c.text(sub, 24, y + 12, on != null && on ? 0xFF4FC22A : Theme.mut);
-        c.fill(24, y + row - 1, W, y + row, Theme.line, 1);
+        c.fill(24, y + row - 1, W, y + row, Theme.line, 2);
         if (tap != null) c.hit(0, y, W, y + row, tap);
     }
 

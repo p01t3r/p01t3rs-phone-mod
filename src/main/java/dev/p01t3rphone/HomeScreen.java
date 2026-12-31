@@ -102,6 +102,8 @@ final class HomeScreen {
     private static int folderPage;
     private static float folderShown, folderDrag;   // the page on show (slides toward folderPage); a swipe in progress
     private static boolean folderSwiping;
+    private static long folderEdgeSince;   // an app held at the open folder's side edge: since when
+    private static boolean folderTurned;   // that has turned a page (so it isn't taken out until it's been back over the panel)
     private static App innerDrag;          // an app picked up inside the open folder
     private static float fPx, fPy, fPad, fCw, fRowH;   // the open folder's grid, as last drawn
     private static int fCols, fRows, fFirst;
@@ -471,7 +473,9 @@ final class HomeScreen {
         }
         if (held != null) {   // the dragged app floats on top, under the cursor
             float x0 = Math.round(dragX - grabX), y0 = Math.round(dragY - grabY);
-            drawApp(c, held, x0, y0, col, ink, true);
+            Canvas o = c.overlay(0.8F);   // over the names of the ones it passes
+            drawApp(o, held, x0, y0, col, ink, true);
+            o.flush();
             shown.put(held.id, new float[]{x0 - (page - pageShown) * W, y0});   // so it glides from where it was dropped
         }
         if ((openFolder != null || closingFolder != null) && !ControlCentre.isOpen()) {   // an open folder, in front of everything on the home screen
@@ -623,7 +627,11 @@ final class HomeScreen {
             }
         }
         // an app being dragged inside the folder floats under the cursor
-        if (innerDrag != null && live) drawApp(c, innerDrag, Math.round(innerX - innerGX), Math.round(innerY - innerGY), cw, 0xFFFFFFFF, true, 3);
+        if (innerDrag != null && live) {
+            Canvas o = c.overlay(0.8F);
+            drawApp(o, innerDrag, Math.round(innerX - innerGX), Math.round(innerY - innerGY), cw, 0xFFFFFFFF, true, 3);
+            o.flush();
+        }
     }
 
     /** The home screen as it is now, for the blurred picture of it behind the folder. */
@@ -654,7 +662,7 @@ final class HomeScreen {
         else if (dx > 12) folderPage = Math.max(0, folderPage - 1);
     }
 
-    /** An app in the open folder: tap to open; hold to jiggle; drag out of the panel to put it on the home screen. */
+    /** An app in the open folder: tap to open; hold to jiggle; drag to the panel's side for another page, out of it to put it on the home screen. */
     private static Canvas.Gesture folderGesture(App a, float ax, float ay, float px, float py, float pw, float ph, int pageCount) {
         return new Canvas.Gesture() {
             long at;
@@ -676,6 +684,8 @@ final class HomeScreen {
                 innerGY = p[1] - ay;
                 innerX = p[0];
                 innerY = p[1];
+                folderEdgeSince = 0;
+                folderTurned = false;
             }
 
             @Override
@@ -692,7 +702,20 @@ final class HomeScreen {
                 if (a == innerDrag) {
                     innerX = p[0];
                     innerY = p[1];
-                    boolean out = p[0] < px - 4 || p[0] > px + pw + 4 || p[1] < py - 4 || p[1] > py + ph + 4;
+                    // held at the panel's side: the next or previous page, when there is one
+                    int side = p[0] < px + 6 ? -1 : p[0] > px + pw - 6 ? 1 : 0;
+                    boolean more = side < 0 ? folderPage > 0 : side > 0 && folderPage < pageCount - 1;
+                    if (side == 0) {
+                        folderEdgeSince = 0;
+                        folderTurned = false;
+                    } else if (!more) folderEdgeSince = 0;
+                    else if (folderEdgeSince == 0) folderEdgeSince = Util.getMillis();
+                    else if (Util.getMillis() - folderEdgeSince > 450) {
+                        folderEdgeSince = Util.getMillis();
+                        folderPage += side;
+                        folderTurned = true;
+                    }
+                    boolean out = p[1] < py - 4 || p[1] > py + ph + 4 || !more && !folderTurned && (p[0] < px - 4 || p[0] > px + pw + 4);
                     if (out) {   // dragged out of the panel: the folder closes and it's on the home screen, still held
                         float gx = innerGX, gy = innerGY;
                         innerDrag = null;
@@ -889,6 +912,7 @@ final class HomeScreen {
         int layer = lifted ? base + 6 : base;
         float u = unit();
         boolean hot = !lifted && dragging == null && (base > 2 || openFolder == null && closingFolder == null) && PhoneUI.hover(x0 - u, y0 - u, x0 + icon + u, y0 + icon + 11);
+        c.nudge = Math.floorMod(APPS.indexOf(a), 5) * 0.002F;   // icons sliding past each other don't flicker
         c.exact(true);   // icons keep their own 16px grid at every text size
         Folder folder = folders.get(a.id);
         if (folder != null) {   // a folder: a see-through square with its first nine apps, small
@@ -901,6 +925,7 @@ final class HomeScreen {
         boolean badge = !editing && badged(a);
         if (badge) c.image(Tex.NOTIFICATION, x0 + icon - 5 * u, y0 - 3 * u, 8 * u, 8 * u, layer + 4);
         c.exact(false);
+        c.nudge = 0;
         if (!lifted) {   // normal size when every name fits its column (smaller text sizes), otherwise half size
             float k = labelScale(c, col);
             String label = PhoneUI.fit(c, a.name, (col - 2) / k);

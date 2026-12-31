@@ -266,7 +266,7 @@ public final class EarthApp extends Addons.AddonApp {
     private static void types(Canvas c, Species s, float x, float y, float size) {
         c.exact(true);
         for (Type t : s.types()) {
-            c.image(t.icon(), x, y, size, size, 3);
+            c.image(t.icon(), x, y, size, size, 4);
             x += size + 1;
         }
         c.exact(false);
@@ -329,7 +329,7 @@ public final class EarthApp extends Addons.AddonApp {
         Minecraft mc = Minecraft.getInstance();
         title(c, "Minecraft Earth", "Lv " + Save.get().level);
         float top = 31, bottom = H - BAR, midX = W / 2F, midY = (top + bottom) / 2F, z = Math.min(W, bottom - top) / 100F;   // 50 blocks each way
-        c.fill(0, top, W, bottom, 0xFF16161A, 0);
+        c.fill(0, top, W, bottom, 0xFF16161A, 1);
         if (mc.player == null) return;
         double px = mc.player.getX(), pz = mc.player.getZ();
         c.clip(top, bottom);
@@ -342,12 +342,12 @@ public final class EarthApp extends Addons.AddonApp {
                 if (id == null) continue;
                 float x0 = (float) (midX + (tx * MapData.TILE - px) * z), y0 = (float) (midY + (tz * MapData.TILE - pz) * z), size = MapData.TILE * z;
                 float a = Math.max(0, x0), b = Math.min(W, x0 + size);
-                if (b > a) c.image(id, a, y0, b, y0 + size, (a - x0) / size, 0, (b - x0) / size, 1, 1);
+                if (b > a) c.image(id, a, y0, b, y0 + size, (a - x0) / size, 0, (b - x0) / size, 1, 2);
             }
         for (int i = 0; i < 40; i++) {   // how far you can reach: 10 blocks
             double a = i * Math.PI / 20;
             float x = (float) (midX + Math.cos(a) * World.REACH * z), y = (float) (midY + Math.sin(a) * World.REACH * z);
-            c.fill(x - 0.5F, y - 0.5F, x + 0.5F, y + 0.5F, 0xB0FFFFFF, 2);
+            c.fill(x - 0.5F, y - 0.5F, x + 0.5F, y + 0.5F, 0xB0FFFFFF, 3);
         }
         c.face(People.skin(mc.player.getUUID()), midX - 5, midY - 5, 10, 4);
         c.tap(0, top, W, bottom, p -> picked = null);
@@ -358,15 +358,18 @@ public final class EarthApp extends Addons.AddonApp {
             boolean on = w.key.equals(picked);
             if (on) chosen = w;
             float r = on ? 7 : 5;
-            if (on) c.fill(x - r - 1, y - r - 1, x + r + 1, y + r + 1, 0xFFFFFFFF, 5);
+            int layer = on ? 9 : 6;   // the picked one over the rest
+            if (on) c.fill(x - r - 1, y - r - 1, x + r + 1, y + r + 1, 0xFFFFFFFF, 8);
             boolean what = w.unknown(px, mc.player.getY(), pz);
-            c.image(what ? Model.outline(w.species) : Model.icon(w.species, w.shiny), x - r, y - r, r * 2, r * 2, 6);
-            if (!what) c.image(w.species.type.icon(), x + r - 4, y + r - 4, 6, 6, 7);
+            c.nudge = Math.floorMod(w.key.hashCode(), 5) * 0.002F;   // overlapping ones don't flicker
+            c.image(what ? Model.outline(w.species) : Model.icon(w.species, w.shiny), x - r, y - r, r * 2, r * 2, layer);
+            if (!what) c.image(w.species.type.icon(), x + r - 4, y + r - 4, 6, 6, layer + 1);
+            c.nudge = 0;
             c.tap(x - 6, y - 6, x + 6, y + 6, p -> picked = w.key);
         }
         c.exact(false);
         c.noClip();
-        Canvas top1 = c.overlay(0.4F);   // over the map
+        Canvas top1 = c.overlay(0.7F);   // over the map
         boolean auto = Save.get().auto;
         String label = auto ? "Auto battle: On" : "Auto battle: Off";
         button(top1, 3, top + 3, 13 + top1.width(label), top + 16, label, auto ? GREEN : Theme.card, Battle::toggleAuto);
@@ -376,7 +379,7 @@ public final class EarthApp extends Addons.AddonApp {
         float y0 = bottom - 38;
         c.round(3, y0, W - 3, bottom - 3, 2, Theme.bg, 10);
         c.outline(3, y0, W - 3, bottom - 3, Theme.line, 11);
-        Canvas o = c.overlay(0.5F);   // over the map's marks
+        Canvas o = c.overlay(0.9F);   // over the map's marks
         boolean what = w.unknown(px, mc.player.getY(), pz);
         o.image(what ? Model.outline(w.species) : Model.icon(w.species, w.shiny), 7, y0 + 4, 16, 16, 1);
         o.exact(true);
@@ -1659,7 +1662,7 @@ public final class EarthApp extends Addons.AddonApp {
         boolean forced = b.mustSwap();
         c.round(4, top, W - 4, H - 4, 2, Theme.bg, 4);
         c.outline(4, top, W - 4, H - 4, Theme.line, 5);
-        Canvas o = c.overlay(0.5F);
+        Canvas o = c.overlay(0.8F);
         o.text(PhoneUI.bold(forced ? "Who's next?" : bag.equals("balls") ? "Catch" : bag.equals("berries") ? "Bag" : "Party"), 9, top + 4, Theme.txt, 1);
         if (!forced) button(o, W - 40, top + 2, W - 7, top + 14, "Back", Theme.card, () -> bag = null);
         float t0 = top + 16, bottom = H - 6, y = t0 - Math.round(scroll);

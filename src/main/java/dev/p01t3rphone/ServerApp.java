@@ -330,7 +330,7 @@ final class ServerApp {
     private static void scoreboardPage(Canvas c, int W, int H, Minecraft mc) {
         float ty = tabsEnd - 1, tx = W - 7 - 24;
         c.text(PhoneUI.fit(c, "Show Sidebar", tx - 8), 6, ty + 4, Theme.txt);
-        c.image(PhoneConfig.sidebar ? Tex.TOGGLE_ON : Tex.TOGGLE_OFF, tx, ty, 24, 16, 3);
+        c.image(PhoneConfig.sidebar ? Tex.TOGGLE_ON : Tex.TOGGLE_OFF, tx, ty, 24, 16, 4);
         c.hit(0, ty, W, ty + 16, p -> {
             PhoneConfig.sidebar = !PhoneConfig.sidebar;
             if (PhoneConfig.sidebar) Sidebar.announce(mc);
@@ -443,7 +443,7 @@ final class ServerApp {
             c.fill(0, y, W, y + row, Canvas.lerp(Theme.bg, Theme.accent, 0.12F), 1);
             c.text(PhoneUI.fit(c, mc.getSingleplayerServer().getWorldData().getLevelName(), W - 12), 6, y + 3, Theme.txt);
             c.text("Playing", 6, y + 12, Theme.accent);
-            c.fill(6, y + row - 1, W, y + row, Theme.line, 1);
+            c.fill(6, y + row - 1, W, y + row, Theme.line, 2);
             y += row;
         }
         for (LevelSummary w : worlds) {
@@ -456,7 +456,7 @@ final class ServerApp {
                 String sub = playing ? "Playing" : locked ? "Open somewhere else" : w.getLastPlayed() > 0
                         ? java.time.Instant.ofEpochMilli(w.getLastPlayed()).atZone(java.time.ZoneId.systemDefault()).format(fmt) : "";
                 c.text(PhoneUI.fit(c, sub, W - 12), 6, y + 12, playing ? Theme.accent : Theme.mut);
-                c.fill(6, y + row - 1, W, y + row, Theme.line, 1);
+                c.fill(6, y + row - 1, W, y + row, Theme.line, 2);
                 if (!playing && !locked) {
                     String id = w.getLevelId(), name = w.getLevelName();
                     c.hit(0, Math.max(y, top), W, y + row, p -> ask("Open " + name + "?", leaving(mc), () -> {
@@ -492,7 +492,7 @@ final class ServerApp {
                 else if (hot) c.fill(0, y, W, y + row, Theme.hover, 1);
                 c.text(PhoneUI.fit(c, sd.name, W - 12), 6, y + 3, Theme.txt);
                 c.text(PhoneUI.fit(c, on ? "Connected" : sd.ip, W - 12), 6, y + 12, on ? Theme.accent : Theme.mut);
-                c.fill(6, y + row - 1, W, y + row, Theme.line, 1);
+                c.fill(6, y + row - 1, W, y + row, Theme.line, 2);
                 if (!on) {
                     String name = sd.name, ip = sd.ip;
                     c.hit(0, Math.max(y, top), W, y + row, p -> ask("Join " + name + "?", leaving(mc), () -> {
@@ -525,7 +525,7 @@ final class ServerApp {
     /** "Open X?" over the page: Cancel / Go. */
     private static void confirm(Canvas c0, int W, int H) {
         if (askJoin == null) return;
-        Canvas c = c0.overlay(0.6F);
+        Canvas c = c0.overlay(0.8F);
         c.fill(0, 0, W, H, 0xB0000000, 1);
         c.hit(0, 0, W, H, p -> askJoin = null);
         float bw = Math.min(W - 12, 130), x0 = Math.round((W - bw) / 2F), x1 = x0 + bw;

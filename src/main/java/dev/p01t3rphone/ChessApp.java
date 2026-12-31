@@ -406,27 +406,29 @@ final class ChessApp {
             }
         // a piece being dragged follows the pointer
         if (dragFrom >= 0 && dragMoved && game.sq[dragFrom] != 0) {
-            c.exact(true);
-            piece(c, game.sq[dragFrom], Math.round(dragX - sq / 2F), Math.round(dragY - sq / 2F), sq, 6);
-            c.exact(false);
+            Canvas o = c.overlay(0.8F);   // over the letters and numbers on the board
+            o.exact(true);
+            piece(o, game.sq[dragFrom], Math.round(dragX - sq / 2F), Math.round(dragY - sq / 2F), sq, 6);
+            o.flush();
         }
         // choosing what a pawn becomes
         if (promoFrom >= 0) {
+            Canvas o = c.overlay(0.8F);
             float[] xy = at(promoTo, bx, by, sq, flip);
             int[] kinds = {ChessGame.Q, ChessGame.R, ChessGame.B, ChessGame.N};
             float x = xy[0], y0 = Math.max(by, Math.min(by + sq * 4, xy[1]));
-            c.fill(bx, by, bx + sq * 8, by + sq * 8, 0x66000000, 5);
+            o.fill(bx, by, bx + sq * 8, by + sq * 8, 0x66000000, 5);
             // anywhere else: never mind (added first, so the four pieces' spots sit on top of it: the last added wins)
-            c.hit(bx, by, bx + sq * 8, by + sq * 8, p -> promoFrom = promoTo = -1);
+            o.hit(bx, by, bx + sq * 8, by + sq * 8, p -> promoFrom = promoTo = -1);
             for (int i = 0; i < 4; i++) {
                 float y = y0 + i * sq;
                 boolean hot = PhoneUI.hover(x, y, x + sq, y + sq);
-                c.fill(x, y, x + sq, y + sq, hot ? 0xFFF6F669 : 0xFFFFFFFF, 6);
-                c.exact(true);
-                piece(c, kinds[i] * save.you, x, y, sq, 7);
-                c.exact(false);
+                o.fill(x, y, x + sq, y + sq, hot ? 0xFFF6F669 : 0xFFFFFFFF, 6);
+                o.exact(true);
+                piece(o, kinds[i] * save.you, x, y, sq, 7);
+                o.exact(false);
                 final int kind = kinds[i];
-                c.hit(x, y, x + sq, y + sq, p -> {
+                o.hit(x, y, x + sq, y + sq, p -> {
                     for (int m : game.legalList())
                         if (ChessGame.from(m) == promoFrom && ChessGame.to(m) == promoTo && ChessGame.promo(m) == kind) {
                             play(m);
@@ -434,6 +436,7 @@ final class ChessApp {
                         }
                 });
             }
+            o.flush();
             return;
         }
         // input: click a piece, then where it goes; or drag it there
@@ -645,7 +648,7 @@ final class ChessApp {
                 picking = false;
                 ChessOnline.challenge(f, pickSide);
             });
-            c.fill(26, y + row - 1, W, y + row, Theme.line, 1);
+            c.fill(26, y + row - 1, W, y + row, Theme.line, 2);
             y += row;
         }
         c.noClip();

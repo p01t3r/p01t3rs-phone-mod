@@ -147,10 +147,13 @@ final class MapsApp {
         }
         for (Addons.AddonApp a : Addons.LIST) {   // what add-ons have on the map
             if (!HomeScreen.installed(a.id)) continue;
+            int n0 = 0;
             for (Addons.Pin p : a.pins()) {
                 float sx = (float) (midX + (p.x() - cx) * z), sy = (float) (midY + (p.z() - cz) * z);
                 if (sx < 4 || sx > W - 4 || sy < top + 4 || sy > bottom - 4) continue;
+                c.nudge = n0++ % 5 * 0.002F;   // overlapping ones don't flicker
                 c.image(p.icon(), sx - 4, sy - 4, 8, 8, 3);
+                c.nudge = 0;
                 if (zoom >= 3) {
                     String n = PhoneUI.fit(c, p.name(), 60);
                     c.text(n, Math.round(sx - c.width(n) / 2F), Math.round(sy - 14), 0xFFFFFFFF);
@@ -174,8 +177,10 @@ final class MapsApp {
             c.round(4, bottom - 14, 4 + pw, bottom - 3, 2, 0xB0101014, 5);
             c.text(pos, 8, bottom - 12, 0xFFFFFFFF);
         }
-        if (selected != null) info(c, W, bottom, px, mc.player.getY(), pz);
-        if (adding) addPanel(c, W, H, top);
+        Canvas o = c.overlay(0.8F);   // over the map's own buttons and names
+        if (selected != null) info(o, W, bottom, px, mc.player.getY(), pz);
+        if (adding) addPanel(o, W, H, top);
+        o.flush();
     }
 
     private static boolean same(MapWaypoints.Pin a, MapWaypoints.Pin b) {

@@ -279,7 +279,11 @@ public final class CameraApp {
             });
         }
         long since = Util.getMillis() - flashAt;
-        if (since < 250) c.fill(0, 0, W, H, (Math.round(255 * (1 - since / 250F)) << 24) | 0xFFFFFF, 9);   // shutter flash
+        if (since < 250) {   // shutter flash, over the words too
+            Canvas o = c.overlay(0.8F);
+            o.fill(0, 0, W, H, (Math.round(255 * (1 - since / 250F)) << 24) | 0xFFFFFF, 0);
+            o.flush();
+        }
     }
 
     /** 1x 2x 5x 10x 15x along the bottom of the view (the scroll wheel zooms in between); the nearest shows the zoom. */
@@ -345,13 +349,13 @@ public final class CameraApp {
 
     private static void corners(Canvas c, float x, float y, int s, int color) {
         int l = Math.max(4, s / 6);
-        c.fill(x, y, x + l, y + 1, color, 2);
-        c.fill(x, y, x + 1, y + l, color, 2);
-        c.fill(x + s - l, y, x + s, y + 1, color, 2);
-        c.fill(x + s - 1, y, x + s, y + l, color, 2);
-        c.fill(x, y + s - 1, x + l, y + s, color, 2);
-        c.fill(x, y + s - l, x + 1, y + s, color, 2);
-        c.fill(x + s - l, y + s - 1, x + s, y + s, color, 2);
-        c.fill(x + s - 1, y + s - l, x + s, y + s, color, 2);
+        c.fill(x, y, x + l, y + 1, color, 3);
+        c.fill(x, y, x + 1, y + l, color, 3);
+        c.fill(x + s - l, y, x + s, y + 1, color, 3);
+        c.fill(x + s - 1, y, x + s, y + l, color, 3);
+        c.fill(x, y + s - 1, x + l, y + s, color, 3);
+        c.fill(x, y + s - l, x + 1, y + s, color, 3);
+        c.fill(x + s - l, y + s - 1, x + s, y + s, color, 3);
+        c.fill(x + s - 1, y + s - l, x + s, y + s, color, 3);
     }
 }

@@ -102,7 +102,7 @@ final class CallsApp {
                 c.text(PhoneUI.fit(c, p.name(), W - 46), 24, y + 3, Theme.txt);
                 c.text(p.group() != null ? "In a group" : "Voice chat", 24, y + 12, Theme.mut);
                 c.image(invite ? Tex.VC_ADD : Tex.VC_CALL, W - 4 - 16, y + 3, 16, 16, 2);   // 1:1 with the phone's pixels, 3px clear of each row line
-                c.fill(24, y + row - 1, W, y + row, Theme.line, 1);
+                c.fill(24, y + row - 1, W, y + row, Theme.line, 2);
                 c.hit(0, y, W, y + row, q -> {
                     PhoneUI.unfocus();
                     search.set("");
@@ -168,7 +168,7 @@ final class CallsApp {
             String sub = (members.size() == 1 ? "1 member" : members.size() + " members") + (g.password() ? " · Password" : "");
             c.text(PhoneUI.fit(c, mine ? "Joined" : sub, W - 46), 24, y + 12, mine ? 0xFF4FC22A : Theme.mut);
             if (!mine) c.image(Tex.VC_CALL, W - 4 - 16, y + 3, 16, 16, 2);
-            c.fill(24, y + row - 1, W, y + row, Theme.line, 1);
+            c.fill(24, y + row - 1, W, y + row, Theme.line, 2);
             if (!mine) c.hit(0, y, W, y + row, q -> {
                 PhoneUI.unfocus();
                 if (g.password()) {

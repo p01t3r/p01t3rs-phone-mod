@@ -213,7 +213,7 @@ final class TextField {
         if (focused && hasSelection()) {
             int from = Math.max(selMin(), scrollChars), to = Math.min(selMax(), scrollChars + end);
             if (to > from) {
-                c.fill(x0 + c.width(text.substring(scrollChars, from)), y - 1, x0 + c.width(text.substring(scrollChars, to)), y + 9, selColor, 2);
+                c.fill(x0 + c.width(text.substring(scrollChars, from)), y - 1, x0 + c.width(text.substring(scrollChars, to)), y + 9, selColor, 11);
             }
         }
         if (focused && !hasSelection() && blink()) c.text("|", x0 + c.width(text.substring(scrollChars, cursor)), y, color);   // the font's own pipe
@@ -339,7 +339,7 @@ final class TextField {
                 if (to > from) {
                     c.fill(x0 + c.width(text.substring(l.start, from).replace("\n", "")), y - 1,
                             x0 + c.width(text.substring(l.start, to).replace("\n", "")) + (to == l.end && l.end > l.start && text.charAt(l.end - 1) == '\n' ? 2 : 0),
-                            y + 9, selColor, 2);
+                            y + 9, selColor, 11);
                 }
             }
             if (m > 0 && l.end >= l.start + 4) {   // the box instead of "[ ] "; the rest where it would be anyway (so clicks and the cursor line up)

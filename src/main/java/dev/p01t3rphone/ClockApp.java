@@ -265,7 +265,7 @@ final class ClockApp {
             String name = "Lap " + (i + 1), v = hund(len);
             c.text(name, lx0, y + 1, col);
             c.text(v, lx1 - c.width(v), y + 1, col);
-            c.fill(lx0, y + row - 1, lx1, y + row, Theme.line, 1);
+            c.fill(lx0, y + row - 1, lx1, y + row, Theme.line, 2);
         }
         c.noClip();
     }

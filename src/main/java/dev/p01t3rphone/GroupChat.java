@@ -115,11 +115,11 @@ final class GroupChat {
                 PhoneUI.focus(name);
             });
         }
-        c.fill(9, y + row - 1, W - 4, y + row, Theme.line, 2);
+        c.fill(9, y + row - 1, W - 4, y + row, Theme.line, 3);
         y += row;
         boolean muted = EssentialBridge.muted(id);
         c.text("Mute", 9, y + 4, Theme.txt);
-        c.image(muted ? Tex.TOGGLE_ON : Tex.TOGGLE_OFF, W - 7 - 24, y, 24, 16, 3);
+        c.image(muted ? Tex.TOGGLE_ON : Tex.TOGGLE_OFF, W - 7 - 24, y, 24, 16, 4);
         c.hit(4, y, W - 4, y + row, p -> EssentialBridge.setMuted(id, !muted));
         y += row + 8;
 
@@ -137,7 +137,7 @@ final class GroupChat {
             PhoneUI.open(PhoneUI.Page.CONTACTS);
             ContactsApp.startPicker(id, ch.members());
         });
-        c.fill(9, y + row - 1, W - 4, y + row, Theme.line, 2);
+        c.fill(9, y + row - 1, W - 4, y + row, Theme.line, 3);
         y += row;
         for (int i = 0; i < members.size(); i++) {
             UUID u = members.get(i);
@@ -145,7 +145,7 @@ final class GroupChat {
             float ry = y;
             c.face(People.skin(u), 9, ry + 2, 16, 3);
             Boolean on = self ? null : EssentialBridge.online(u);
-            if (on != null) c.image(on ? Tex.ONLINE : Tex.OFFLINE, 20, ry - 1, 8, 8, 4);
+            if (on != null) c.image(on ? Tex.ONLINE : Tex.OFFLINE, 20, ry - 1, 8, 8, 5);
             String right = self ? "You" : asking ? "Confirm" : "Remove";
             float rx = W - 8 - c.width(right);
             c.text(PhoneUI.fit(c, People.name(u), rx - 33), 29, ry + 6, Theme.txt);
@@ -164,7 +164,7 @@ final class GroupChat {
                     EssentialBridge.removeFromGroup(id, u);
                 });
             }
-            if (i < members.size() - 1) c.fill(29, ry + mrow - 1, W - 4, ry + mrow, Theme.line, 2);
+            if (i < members.size() - 1) c.fill(29, ry + mrow - 1, W - 4, ry + mrow, Theme.line, 3);
             y += mrow;
         }
         y += 8;

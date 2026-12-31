@@ -61,7 +61,7 @@ final class AppStore {
     }
 
     private static void askBox(Canvas c0) {
-        Canvas c = c0.overlay(0.6F);
+        Canvas c = c0.overlay(0.8F);
         int W = PhoneUI.W, H = PhoneUI.H;
         float w = Math.min(W - 12, 130), h = 68, x = Math.round((W - w) / 2), y = Math.round((H - h) / 2);
         c.fill(0, 0, W, H, 0x99000000, 0);
@@ -159,7 +159,7 @@ final class AppStore {
                         if (on) PhoneUI.toast("Removed from Home Screen");
                     });
                 }
-                if (i < list.size() - 1) c.fill(28, ry + row - 1, W - 4, ry + row, Theme.line, 2);
+                if (i < list.size() - 1) c.fill(28, ry + row - 1, W - 4, ry + row, Theme.line, 3);
             }
             y += row * list.size() + 8;
         }

@@ -345,11 +345,11 @@ final class PhoneUI {
             c.outerClip(0, H);
         }
         if (VoiceBridge.incoming == null && !LockScreen.locked) {   // over every app
-            Canvas cc = c.overlay(1);
+            Canvas cc = c.overlay(2.5F);   // clear of any pop-up an app has open, and its text
             ControlCentre.draw(cc);
             cc.flush();
         }
-        Canvas note = c.overlay(2);   // notifications drop down from the top of the screen, over everything
+        Canvas note = c.overlay(3.5F);   // notifications drop down from the top of the screen, over everything
         Banners.drawOnPhone(note);
         note.flush();
         if (onHomeButton(rawX, rawY)) {   // light up the home button under the screen
@@ -370,7 +370,7 @@ final class PhoneUI {
         }
         float flash = PhoneShot.flash();
         if (flash > 0) {   // just took a screenshot
-            Canvas f = c.overlay(3);
+            Canvas f = c.overlay(4.5F);
             f.fill(0, 0, W, H, Math.round(flash * 200) << 24 | 0xFFFFFF, 1);
             f.flush();
         }
@@ -419,8 +419,8 @@ final class PhoneUI {
     static void searchBar(Canvas c, TextField f, float y) {
         float x0 = 4, y0 = y, x1 = W - 4, y1 = y + 13;
         boolean typing = field == f;
-        c.round(x0, y0, x1, y1, 2, Theme.field, 1);
-        c.outline(x0, y0, x1, y1, typing ? Theme.accent : hover(x0, y0, x1, y1) ? Theme.mut : Theme.line, 2);
+        c.round(x0, y0, x1, y1, 2, Theme.field, 2);   // over the page header, which reaches 2 pixels under it
+        c.outline(x0, y0, x1, y1, typing ? Theme.accent : hover(x0, y0, x1, y1) ? Theme.mut : Theme.line, 3);
         f.drawLine(c, x0 + 5, y0 + 3, (int) (x1 - x0 - 10), typing, "Search", Theme.txt, Theme.fnt, Canvas.lerp(Theme.field, Theme.accent, 0.55F));
         c.tap(x0, y0, x1, y1, p -> {
             keepFocus = true;
@@ -646,7 +646,7 @@ final class PhoneUI {
                 String preview = empty ? (ch.id() < 0 ? "Say hi" : "No messages yet") : ch.preview();
                 Emoji.drawFit(c, preview, 24, y + 12, room, ch.unread() > 0 ? Theme.txt : empty ? Theme.fnt : Theme.mut);
                 if (ch.unread() > 0) c.image(Tex.NOTIFICATION, W - 11, y + 7, 8, 8, 4);
-                c.fill(24, y + row - 1, W - 3, y + row, Theme.line, 1);
+                c.fill(24, y + row - 1, W - 3, y + row, Theme.line, 2);
                 c.hit(0, y, W, y + row, p -> openChat(ch));
             }
             y += row;
@@ -939,7 +939,7 @@ final class PhoneUI {
         String emojiTyped = typing && !emojiPicker ? Emoji.typing(input) : null;
         List<String> emojiMatches = emojiTyped != null ? Emoji.suggest(emojiTyped) : List.of();
         if (!emojiMatches.isEmpty()) {
-            Canvas o = c.overlay(0.6F);
+            Canvas o = c.overlay(0.8F);
             float rh = 22, py1 = inY0 - 2, py0 = py1 - emojiMatches.size() * rh - 2;   // emojis twice their old size
             o.round(bx0, py0, bx1, py1, 2, Theme.card, 1);
             o.outline(bx0, py0, bx1, py1, Theme.line, 2);
@@ -963,7 +963,7 @@ final class PhoneUI {
         if (here != null && here.group()) {
             List<UUID> who = Mentions.suggest(here, Mentions.typing(input));
             if (!who.isEmpty()) {
-                Canvas o = c.overlay(0.6F);   // in front of the bubbles and their text
+                Canvas o = c.overlay(0.8F);   // in front of the bubbles and their text
                 float rh = 13, py1 = inY0 - 2, py0 = py1 - who.size() * rh - 2;
                 o.round(bx0, py0, bx1, py1, 2, Theme.card, 1);
                 o.outline(bx0, py0, bx1, py1, Theme.line, 2);
@@ -1324,7 +1324,7 @@ final class PhoneUI {
 
     /** The emoji picker above the chat box: recent ones first, then all of them; tap one to put it in. */
     private static void emojiPicker(Canvas c0, float x0, float x1, float inY0) {
-        Canvas c = c0.overlay(0.6F);
+        Canvas c = c0.overlay(0.8F);
         float cell = 22, pad = 3;   // emojis twice their old size
         int cols = Math.max(1, (int) ((x1 - x0 - 2 * pad) / cell));
         List<String> recent = Emoji.recent();

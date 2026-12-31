@@ -415,7 +415,7 @@ final class PaintApp {
         for (int i = 0; i < 16; i++) {
             float x0 = px0 + (i % perRow) * (sw + 2), y0 = py + (i / perRow) * (sw + 2);
             boolean on = i == color && (!useCustom || mapArt()) && tool != Tool.ERASE;
-            if (on) c.round(x0 - 1, y0 - 1, x0 + sw + 1, y0 + sw + 1, 1, Theme.txt, 2);
+            if (on || i == 0) c.round(x0 - 1, y0 - 1, x0 + sw + 1, y0 + sw + 1, 1, on ? Theme.txt : Theme.line, 2);   // white keeps an edge, to show on the light page
             c.image(mapArt() ? mapPaletteTexture() : paletteTexture(), x0, y0, x0 + sw, y0 + sw, i / 16F, 0, (i + 1) / 16F, 1, 3);   // colours from a texture, not vertex colours
             if (on) c.fill(x0 + sw / 2 - 1, y0 + sw / 2 - 1, x0 + sw / 2 + 1, y0 + sw / 2 + 1, i == 0 || i == 7 ? 0xFF1D1D21 : 0xFFF9FFFE, 4);
             final int idx = i;
@@ -599,7 +599,7 @@ final class PaintApp {
         }
         if (zoomAt > 0) {   // how far in
             String z = ZOOMS[zoomAt] + "x";
-            c.fill(x0 + side - c.width(z) - 3, y0 + 1, x0 + side - 1, y0 + 10, 0x99000000, 4);
+            c.fill(x0 + side - c.width(z) - 3, y0 + 1, x0 + side - 1, y0 + 10, 0x99000000, 5);
             c.text(z, x0 + side - c.width(z) - 2, y0 + 2, 0xFFFFFFFF);
         }
         // the pixel under the mouse: what a click would put there
@@ -608,7 +608,7 @@ final class PaintApp {
             float rx0 = Math.max(x0, (float) Math.floor(x0 + hx * cell - panPx)), ry0 = Math.max(y0, (float) Math.floor(y0 + hy * cell - panPy));
             float rx1 = Math.min(x0 + side, Math.max(rx0 + 1, (float) Math.floor(x0 + (hx + 1) * cell - panPx))), ry1 = Math.min(y0 + side, Math.max(ry0 + 1, (float) Math.floor(y0 + (hy + 1) * cell - panPy)));
             int col = tool == Tool.ERASE ? 0xFFF4F4F6 : ink();
-            if (rx1 > rx0 && ry1 > ry0) c.fill(rx0, ry0, rx1, ry1, col, 3);
+            if (rx1 > rx0 && ry1 > ry0) c.fill(rx0, ry0, rx1, ry1, col, 4);
         }
         c.gesture(x0, y0, x0 + side, y0 + side, new Canvas.Gesture() {
             int lx, ly;
@@ -1083,7 +1083,7 @@ final class PaintApp {
     }
 
     private static void confirm(Canvas c0, int W, int H) {
-        Canvas c = c0.overlay(0.6F);
+        Canvas c = c0.overlay(0.8F);
         c.fill(0, 0, W, H, 0xB0000000, 1);
         c.hit(0, 0, W, H, p -> confirm = null);   // outside: cancel
         float bw = Math.min(W - 16, 120), x0 = Math.round((W - bw) / 2F), x1 = x0 + bw, bh = 52, y0 = Math.round((H - bh) / 2F);

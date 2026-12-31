@@ -98,7 +98,7 @@ final class Canvas {
      * Another canvas in front of everything on this one, its text included (text sits in front of every layer
      * of its own canvas, so an overlay drawn with layers on the same canvas would have the app's words showing
      * through it). Its taps go in with this canvas's, on top. {@code depth}: higher is further in front. Call
-     * flush() when done.
+     * flush() when done. Text is 0.13 in front of its canvas, so an overlay needs a depth of 0.7 or more to cover it.
      */
     Canvas overlay(float depth) {
         PoseStack p = new PoseStack();
@@ -150,6 +150,8 @@ final class Canvas {
 
     private int depth;   // how far in front of the page this canvas is (an overlay): its see-through parts are drawn later
     private boolean exact;
+    /** A hair further forward (less than a layer, 0.01): for things on one layer that can slide over each other. */
+    float nudge;
 
     /** Snap to whole phone pixels, so pixel art and edges stay even (off while {@link #exact} drawing). */
     private float snap(float v) {
@@ -173,7 +175,7 @@ final class Canvas {
             t = lerp(top, bottom, (cy0 - y0) / (y1 - y0));
             b = lerp(top, bottom, (cy1 - y0) / (y1 - y0));
         }
-        quads.computeIfAbsent(WHITE, k -> new ArrayList<>()).add(new Quad(x0, cy0, x1, cy1, 0, 0, 1, 1, LAYER * (layer + 1), dim(t), dim(b)));
+        quads.computeIfAbsent(WHITE, k -> new ArrayList<>()).add(new Quad(x0, cy0, x1, cy1, 0, 0, 1, 1, LAYER * (layer + 1) - nudge, dim(t), dim(b)));
     }
 
     /** Rectangle with its corners cut off, r = 1 or 2 pixels: the pixel-art rounded look. */
@@ -376,7 +378,7 @@ final class Canvas {
         if (x1 <= x0 || cy1 <= cy0) return;
         float dv = (v1 - v0) / (y1 - y0);
         quads.computeIfAbsent(tex, k -> new ArrayList<>()).add(new Quad(x0, cy0, x1, cy1, u0, v0 + (cy0 - y0) * dv, u1, v0 + (cy1 - y0) * dv,
-                LAYER * (layer + 1), dim(tint), dim(tint)));
+                LAYER * (layer + 1) - nudge, dim(tint), dim(tint)));
     }
 
     private static float clamp(float v, float lo, float hi) {

@@ -4,7 +4,7 @@
 
 A client-side Fabric mod for Minecraft Java 26.3 and 26.4 (one jar for both) that puts a working phone in your hands. Press **0** and hold it like a map, then click around its screen with your mouse. Chat with your Essential friends, call people over Simple Voice Chat, take photos, write notes and more. You never have to leave the game.
 
-This repository holds the source of **version 1.64.0**.
+This repository holds the source of **version 1.64.1**.
 
 ## Features
 

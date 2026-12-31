@@ -527,7 +527,7 @@ final class PhotosApp {
                 if (PhoneUI.my >= 31 && PhoneUI.hover(0, y, W, y + row)) c.round(2, y, W - 2, y + row - 1, 2, Theme.hover, 1);
                 c.face(People.skin(ch.face()), 4, y + 3, 16, 2);
                 c.text(PhoneUI.fit(c, ch.title(), W - 28), 24, y + 7, Theme.txt);
-                c.fill(24, y + row - 1, W - 3, y + row, Theme.line, 1);
+                c.fill(24, y + row - 1, W - 3, y + row, Theme.line, 2);
                 c.hit(0, y, W, y + row, p -> {
                     send(ch.id());
                     sub = Sub.VIEW;

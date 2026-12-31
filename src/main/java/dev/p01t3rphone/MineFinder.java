@@ -644,7 +644,7 @@ final class MineFinder {
                 if (!s.mine && !s.accepted && s.live()) accept(s.id);
                 else openSession(s);
             });
-            c.fill(26, y + row - 1, W, y + row, Theme.line, 1);
+            c.fill(26, y + row - 1, W, y + row, Theme.line, 2);
             y += row;
         }
         endList(c, y);
@@ -672,7 +672,7 @@ final class MineFinder {
                 c.exact(false);
             }
             c.hit(0, y, W, y + row, p -> request(f));
-            c.fill(26, y + row - 1, W, y + row, Theme.line, 1);
+            c.fill(26, y + row - 1, W, y + row, Theme.line, 2);
             y += row;
         }
         endList(c, y);
