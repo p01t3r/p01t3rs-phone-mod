@@ -130,7 +130,7 @@ final class BrowserApp {
         for (Tab t : tabs) save.tabs.add(t.url);
         save.current = current;
         try {
-            Files.writeString(file(), GSON.toJson(save));
+            SaveFile.write(file(), GSON.toJson(save));
         } catch (Exception e) {
             Phone.LOG.warn("Couldn't save browser data: {}", e.toString());
         }

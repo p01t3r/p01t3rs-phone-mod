@@ -56,7 +56,7 @@ final class BoardGames {
 
     private static void store() {
         try {
-            Files.writeString(file(), GSON.toJson(save()));
+            SaveFile.write(file(), GSON.toJson(save()));
         } catch (Exception e) {
             Phone.LOG.warn("Couldn't save game scores: {}", e.toString());
         }
@@ -99,6 +99,11 @@ final class BoardGames {
     static void tallyLine(Canvas c, String game, float cx, float y) {
         int[] t = tally(game);
         String s = "You " + t[WIN] + "   Draws " + t[DRAW] + "   Phone " + t[LOSS];
+        if (c.width(s) > 2 * Math.min(cx, PhoneUI.W - cx) - 4) {   // beside the board (sideways): two lines
+            String d = "Draws " + t[DRAW];
+            s = "You " + t[WIN] + "   Phone " + t[LOSS];
+            c.text(d, Math.round(cx - c.width(d) / 2F), y + 10, Theme.mut);
+        }
         s = PhoneUI.fit(c, s, PhoneUI.W - 8);
         c.text(s, Math.round(cx - c.width(s) / 2F), y, Theme.mut);
     }

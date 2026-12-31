@@ -1,0 +1,134 @@
+Phaze||Magic||V|any||45,50,45,60|Magic Orb,Cute Eyes,Snowball,Singe|1:Magic Orb,1:Singe,5:Snowball,10:Cute Eyes,15:Happy Jig,20:Hex Slash,28:Decoy,36:Mana Burst
+Blaze|Phaze|Fire||R|||65,85,65,75|Singe,Scorch,Fireball,Smoulder|1:Singe,1:Scorch,5:Smoulder,10:Hex Slash,15:Heat Up,20:Soul Flame,28:Fireball,36:Updraft,45:Mana Burst,55:Decoy
+Breeze|Phaze|Flying||R|||60,75,60,95|Flap,Updraft,Air Burst,Swoop|1:Flap,1:Updraft,5:Dust Kick,10:Air Burst,15:Hex Slash,20:Swoop,28:Happy Jig,36:Mana Burst,45:Nosedive,55:Decoy
+Freeze|Phaze|Ice||R|||70,75,80,65|Snowball,Frost Fog,Ice Nip,Icicle|1:Snowball,1:Frost Fog,5:Ice Nip,10:Happy Jig,15:Hex Slash,20:Ice Coat,28:Icicle,36:Mana Burst,45:Decoy,55:Snow Slam
+Drizzle|Phaze|Water||R|||75,75,70,70|Spritz,Drench,Aqua Dash,Undertow|1:Spritz,1:Drench,5:Happy Jig,10:Aqua Dash,15:Hex Slash,20:Decoy,28:Undertow,36:Mana Burst,45:Aqua Heal,55:Hydro Beam
+Daze|Phaze|Ground||R|||80,75,85,50|Mud Fling,Dizzy Spell,Sandblast,Rock Drop|1:Mud Fling,1:Dust Kick,5:Happy Jig,10:Hex Slash,15:Sandblast,20:Brace,28:Rock Drop,36:Dizzy Spell,45:Mana Burst,55:Decoy
+Wildfire|Blaze|Fire|Nether|V|||85,115,90,85|Heat Up,Fireball,Magma Crash,Firestorm|1:Singe,1:Heat Up,5:Shield Wall,10:Soul Flame,15:Scorch,20:Fireball,28:Berserk,36:Magma Crash,45:Basalt Bash,55:Decoy,65:Firestorm,80:Hellfire
+Tempest|Breeze|Flying||V|||80,105,80,110|Updraft,Swoop,Nosedive,Cyclone|1:Air Burst,1:Updraft,5:Dust Kick,10:Hex Slash,15:Swoop,20:Shriek,28:Mana Burst,36:Happy Jig,45:Nosedive,55:Decoy,65:Dizzy Spell,80:Cyclone
+Blizzard|Freeze|Ice||V|||95,100,105,70|Flash Freeze,Icicle,Snow Slam,Glacier Crash|1:Snowball,1:Frost Fog,5:Ice Nip,10:Happy Jig,15:Hex Slash,20:Ice Coat,28:Icicle,36:Mana Burst,45:Decoy,55:Snow Slam,65:Flash Freeze,80:Glacier Crash
+Riptide|Drizzle|Water||V|||95,105,90,85|Conduit,Undertow,Trident,Tidal Wave|1:Spritz,1:Conduit,5:Drench,10:Aqua Dash,15:Hex Slash,20:Happy Jig,28:Undertow,36:Mana Burst,45:Trident,55:Decoy,65:Aqua Heal,80:Tidal Wave
+Quake|Daze|Ground||V|||110,105,115,45|Brace,Rock Drop,Tremor,Landslide|1:Mud Fling,1:Brace,5:Dust Kick,10:Hex Slash,15:Sandblast,20:Happy Jig,28:Rock Drop,36:Mana Burst,45:Decoy,55:Tremor,65:Dizzy Spell,80:Landslide
+Tadpole||Water||C|swamp||40,40,40,55|Spritz,Bonk,Cute Eyes,Fin Cut|1:Bonk,1:Spritz,5:Cute Eyes,10:Fin Cut,15:Aqua Dash,20:Chomp,28:Drench,36:Undertow
+Frog|Tadpole|Water|Ground|U|swamp||65,65,60,75|Spritz,Mud Fling,Chomp,Aqua Heal|1:Mud Fling,1:Spritz,5:Dash,10:Drench,15:Aqua Dash,20:Chomp,28:Sandblast,36:Tendril,45:Dust Kick,55:Undertow,65:Aqua Heal,80:Play Dead
+Cod||Water||C|ocean||40,45,40,60|Spritz,Bonk,Drench,Fin Cut|1:Bonk,1:Spritz,5:Drench,10:Fin Cut,15:Aqua Dash,20:Chomp,28:Rally,36:Undertow
+Salmon|Cod|Water||C|river||55,60,50,80|Fin Cut,Dash,Aqua Dash,Undertow|1:Bonk,1:Spritz,5:Dash,10:Fin Cut,15:Drench,20:Aqua Dash,28:Chomp,36:Rally,45:Undertow,55:Aqua Heal
+Dolphin|Salmon|Water||R|||85,85,75,115|Aqua Dash,Conduit,Undertow,Tidal Wave|1:Bonk,1:Spritz,5:Conduit,10:Fin Cut,15:Aqua Dash,20:Chomp,28:Drench,36:Undertow,45:Rally,55:Hydro Beam,65:Aqua Heal,80:Tidal Wave
+Pufferfish||Water||U|ocean||45,50,65,45|Spritz,Inflate,Venom Fang,Fin Cut|1:Bonk,1:Spritz,5:Inflate,10:Fin Cut,15:Aqua Dash,20:Venom Fang,28:Drench,36:Undertow
+Toxifin Slab|Pufferfish|Water|Magic|R|||70,75,85,55|Venom Fang,Toxic Spore,Undertow,Hydro Beam|1:Bonk,1:Magic Orb,5:Spritz,10:Toxic Spore,15:Fin Cut,20:Aqua Dash,28:Hex Slash,36:Venom Fang,45:Undertow,55:Hydro Beam
+Plaguewhale Slab|Toxifin Slab|Water|Magic|V|||120,95,105,45|Toxic Spore,Fatigue,Hydro Beam,Tidal Wave|1:Bonk,1:Magic Orb,5:Spritz,10:Toxic Spore,15:Fin Cut,20:Aqua Dash,28:Chomp,36:Hex Slash,45:Fatigue,55:Hydro Beam,65:Drench,80:Tidal Wave
+Squid||Water||C|ocean||50,45,45,55|Spritz,Ink Jet,Fin Cut,Aqua Dash|1:Spritz,1:Ink Jet,5:Fin Cut,10:Drench,15:Aqua Dash,20:Tendril,28:Fatigue,36:Undertow
+Glow Squid|Squid|Water|Magic|U|ocean||65,65,65,65|Magic Orb,Ink Jet,Aqua Dash,Undertow|1:Magic Orb,1:Spritz,5:Ink Jet,10:Fatigue,15:Aqua Dash,20:Hex Slash,28:Tendril,36:Drench,45:Undertow,55:Decoy
+Kraken|Glow Squid|Water||V|||110,110,95,65|Ink Jet,Undertow,Tendril,Tidal Wave|1:Spritz,1:Ink Jet,5:Fatigue,10:Aqua Dash,15:Tendril,20:Conduit,28:Undertow,36:Drench,45:Hydro Beam,55:Decoy,65:Aqua Heal,80:Tidal Wave
+Barnacle||Water||C|beach||45,50,65,30|Spritz,Hard Shell,Swipe,Drench|1:Bonk,1:Spritz,5:Hard Shell,10:Swipe,15:Aqua Dash,20:Drench,28:Rock Drop,36:Undertow
+Crab|Barnacle|Water|Ground|U|beach||60,80,90,50|Swipe,Hard Shell,Sandblast,Undertow|1:Bonk,1:Mud Fling,5:Spritz,10:Hard Shell,15:Swipe,20:Aqua Dash,28:Sandblast,36:Burrow,45:Rock Drop,55:Undertow,65:Cleave,80:Drench
+Turtle||Water||U|beach||70,50,95,35|Spritz,Hard Shell,Aqua Heal,Undertow|1:Bonk,1:Spritz,5:Hard Shell,10:Swipe,15:Aqua Dash,20:Chomp,28:Drench,36:Undertow,45:Conduit,55:Hydro Beam,65:Aqua Heal,80:Tidal Wave
+Axolotl||Water||R|lush||65,65,60,75|Spritz,Play Dead,Aqua Dash,Chomp|1:Mud Fling,1:Spritz,5:Drench,10:Swipe,15:Cute Eyes,20:Aqua Dash,28:Chomp,36:Rally,45:Undertow,55:Play Dead,65:Hydro Beam,80:Aqua Heal
+Nautilus||Water||U|ocean||60,60,85,50|Spritz,Hard Shell,Aqua Dash,Undertow|1:Bonk,1:Spritz,5:Hard Shell,10:Aqua Dash,15:Chomp,20:Tendril,28:Drench,36:Undertow
+Zombie Nautilus|Nautilus|Water|Undead|R|||75,80,90,50|Rot Claw,Hard Shell,Life Leech,Undertow|1:Bonk,1:Rot Claw,5:Spritz,10:Hard Shell,15:Aqua Dash,20:Decay,28:Life Leech,36:Undertow,45:Groan,55:Trident
+Vampire Squid|Zombie Nautilus|Water|Undead|V|||90,105,90,80|Ink Jet,Life Leech,Night Raid,Tidal Wave|1:Rot Claw,1:Spritz,5:Ink Jet,10:Blackout,15:Aqua Dash,20:Life Leech,28:Tendril,36:Decay,45:Night Raid,55:Groan,65:Hard Shell,80:Tidal Wave
+Blub||Water||C|river||55,45,50,45|Spritz,Bonk,Inflate,Aqua Dash|1:Bonk,1:Spritz,5:Inflate,10:Fin Cut,15:Drench,20:Aqua Dash,28:Chomp,36:Cute Eyes,45:Undertow,55:Conduit,65:Hydro Beam,80:Aqua Heal
+Prismite||Water|Magic|U|ocean||45,55,60,55|Magic Orb,Spritz,Decoy,Prism Beam|1:Bonk,1:Magic Orb,5:Spritz,10:Hard Shell,15:Aqua Dash,20:Hex Slash,28:Decoy,36:Prism Beam
+Guardian|Prismite|Water|Magic|R|||65,80,80,65|Inflate,Aqua Dash,Fatigue,Hydro Beam|1:Bonk,1:Magic Orb,5:Spritz,10:Inflate,15:Aqua Dash,20:Hex Slash,28:Fatigue,36:Mana Burst,45:Hard Shell,55:Hydro Beam
+Elder Guardian|Guardian|Water|Magic|V|||105,105,110,50|Fatigue,Hydro Beam,Prism Beam,Tidal Wave|1:Bonk,1:Magic Orb,5:Spritz,10:Fatigue,15:Aqua Dash,20:Hex Slash,28:Hard Shell,36:Mana Burst,45:Hydro Beam,55:Drench,65:Prism Beam,80:Tidal Wave
+Firefly||Flying||C|swamp|n|35,45,35,70|Magic Orb,Flap,Smoulder,Swoop|1:Flap,1:Magic Orb,5:Smoulder,10:Updraft,15:Air Burst,20:Swoop,28:Glide,36:Nosedive
+Glare|Firefly|Grass|Flying|U|lush||60,65,65,75|Leaf Flick,Blackout,Hex Slash,Vine Snap|1:Flap,1:Leaf Flick,5:Blackout,10:Thorn Stab,15:Pollen Dust,20:Air Burst,28:Hex Slash,36:Swoop,45:Vine Snap,55:Hiss,65:Updraft,80:Glide
+Allay||Magic|Flying|R|forest||55,50,55,90|Magic Orb,Happy Jig,Swoop,Heal Brew|1:Magic Orb,1:Happy Jig,5:Updraft,10:Air Burst,15:Hex Slash,20:Swoop,28:Cute Eyes,36:Heal Brew
+Vex|Allay|Magic|Flying|R|||55,90,55,100|Hex Slash,Updraft,Swoop,Mana Burst|1:Magic Orb,1:Updraft,5:Whetstone,10:Air Burst,15:Hex Slash,20:Swoop,28:Cute Eyes,36:Cleave,45:Mana Burst,55:Nosedive,65:Rally,80:Decoy
+Bat||Flying||C|cave||40,45,35,65|Flap,Shriek,Chomp,Swoop|1:Flap,1:Shriek,5:Updraft,10:Air Burst,15:Chomp,20:Swoop,28:Glide,36:Nosedive
+Phantom|Bat|Flying|Undead|R|mountain|n|65,80,60,95|Swoop,Groan,Night Raid,Nosedive|1:Flap,1:Rot Claw,5:Groan,10:Air Burst,15:Shriek,20:Life Leech,28:Swoop,36:Night Raid,45:Updraft,55:Nosedive
+Eclipse Phantom|Phantom|Flying|Undead|V|||85,110,80,110|Blackout,Night Raid,Nosedive,Skull Bomb|1:Flap,1:Rot Claw,5:Blackout,10:Decay,15:Air Burst,20:Shriek,28:Night Raid,36:Nosedive,45:Updraft,55:Groan,65:Cyclone,80:Skull Bomb
+Chick||Flying||C|forest||40,40,35,50|Flap,Cute Eyes,Bonk,Beak Stab|1:Bonk,1:Flap,5:Cute Eyes,10:Beak Stab,15:Air Burst,20:Swoop,28:Updraft,36:Nosedive
+Chicken|Chick|Flying||C|forest||55,55,50,65|Beak Stab,Glide,Swipe,Swoop|1:Flap,1:Glide,5:Beak Stab,10:Swipe,15:Updraft,20:Air Burst,28:Swoop,36:Dash,45:Nosedive,55:Fluff Up,65:Rally,80:Cyclone
+Silverfish||Ground||C|cave||35,50,45,65|Bonk,Roll Up,Burrow,Chomp|1:Bonk,1:Mud Fling,5:Roll Up,10:Chomp,15:Sandblast,20:Venom Fang,28:Burrow,36:Dust Kick,45:Rock Drop,55:Brace,65:Tremor,80:Landslide
+Bee||Flying|Grass|U|meadow cherry||50,60,50,75|Flap,Pollen Dust,Venom Fang,Nectar|1:Flap,1:Leaf Flick,5:Pollen Dust,10:Thorn Stab,15:Updraft,20:Air Burst,28:Venom Fang,36:Nectar
+Queen Bee|Bee|Flying|Grass|R|||80,80,80,80|Nectar,Venom Fang,Rally,Nosedive|1:Flap,1:Leaf Flick,5:Rally,10:Thorn Stab,15:Pollen Dust,20:Air Burst,28:Venom Fang,36:Horde Call,45:Nosedive,55:Updraft,65:Nectar,80:Full Bloom
+Rabbit||Overworld||C|snow desert||45,45,40,90|Bonk,Dash,Buck,Burrow|1:Bonk,1:Mud Fling,5:Dash,10:Swipe,15:Rally,20:Chomp,28:Buck,36:Burrow,45:Cute Eyes,55:Fluff Up,65:Stampede,80:Graze
+Cat||Overworld||U|savanna||50,60,45,95|Swipe,Hiss,Cute Eyes,Chomp|1:Bonk,1:Hiss,5:Swipe,10:Cute Eyes,15:Chomp,20:Hex Slash,28:Venom Fang,36:Dash,45:Rally,55:Stampede,65:Shriek,80:Play Dead
+Pup||Overworld||C|taiga||45,50,45,60|Bonk,Cute Eyes,Chomp,Rally|1:Bonk,1:Cute Eyes,5:Swipe,10:Rally,15:Chomp,20:Dash,28:Hiss,36:Stampede
+Wolf|Pup|Overworld||U|taiga||65,80,65,85|Swipe,Rally,Chomp,Stampede|1:Bonk,1:Rally,5:Swipe,10:Hiss,15:Chomp,20:Burrow,28:Dash,36:Night Raid,45:Fluff Up,55:Stampede,65:Play Dead,80:Graze
+Pig||Overworld||C|forest crimson||55,45,50,45|Bonk,Graze,Mud Fling,Buck|1:Bonk,1:Mud Fling,5:Dash,10:Rally,15:Buck,20:Cute Eyes,28:Graze,36:Stampede
+Hoglin|Pig|Nether||U|crimson||85,85,75,55|Tusk Jab,Berserk,Crimson Rush,Stampede|1:Bonk,1:Dash,5:Tusk Jab,10:Berserk,15:Buck,20:Soul Flame,28:Crimson Rush,36:Graze,45:Stampede,55:Basalt Bash
+Piglin|Pig|Nether||C|wastes||65,70,60,65|Tusk Jab,Barter,Quick Shot,Crimson Rush|1:Bonk,1:Whetstone,5:Tusk Jab,10:Barter,15:Quick Shot,20:Soul Flame,28:Cleave,36:Crimson Rush,45:Berserk,55:Basalt Bash
+Zoglin|Hoglin|Nether|Undead|V|||110,115,90,60|Rot Claw,Berserk,Crimson Rush,Grave Smash|1:Bonk,1:Rot Claw,5:Decay,10:Groan,15:Buck,20:Soul Flame,28:Crimson Rush,36:Dash,45:Grave Smash,55:Stampede,65:Basalt Bash,80:Berserk
+Zombified Piglin|Piglin|Nether|Undead|C|||80,80,75,65|Rot Claw,Horde Call,Soul Flame,Grave Smash|1:Bonk,1:Rot Claw,5:Horde Call,10:Groan,15:Buck,20:Soul Flame,28:Dash,36:Cleave,45:Crimson Rush,55:Undying,65:Grave Smash,80:Berserk
+Piglin Brute|Piglin|Nether||V|||110,120,90,60|Berserk,Cleave,Crimson Rush,Basalt Bash|1:Bonk,1:Whetstone,5:Tusk Jab,10:Dash,15:Buck,20:Soul Flame,28:Cleave,36:Crimson Rush,45:Berserk,55:Basalt Bash,65:Graze,80:Hellfire
+Sheep||Overworld||C|meadow||55,40,55,45|Bonk,Fluff Up,Graze,Buck|1:Bonk,1:Leaf Flick,5:Snowball,10:Fluff Up,15:Dash,20:Rally,28:Buck,36:Cute Eyes,45:Brace,55:Stampede,65:Hiss,80:Graze
+Cow||Overworld||C|plains mushroom||65,50,55,40|Bonk,Graze,Buck,Stampede|1:Bonk,1:Mud Fling,5:Dash,10:Rally,15:Buck,20:Cute Eyes,28:Graze,36:Stampede
+Mooshroom|Cow|Overworld|Grass|U|mushroom||80,65,75,45|Buck,Toxic Spore,Graze,Vine Snap|1:Bonk,1:Leaf Flick,5:Toxic Spore,10:Thorn Stab,15:Pollen Dust,20:Buck,28:Vine Snap,36:Dash,45:Root Slam,55:Graze
+Moobloom|Mooshroom|Grass||V|||105,90,95,55|Pollen Dust,Sun Soak,Vine Snap,Full Bloom|1:Bonk,1:Leaf Flick,5:Pollen Dust,10:Thorn Stab,15:Toxic Spore,20:Buck,28:Vine Snap,36:Nectar,45:Root Slam,55:Graze,65:Sun Soak,80:Full Bloom
+Panda||Grass|Overworld|R|jungle||95,75,80,45|Leaf Flick,Graze,Swipe,Stampede|1:Bonk,1:Leaf Flick,5:Dash,10:Swipe,15:Thorn Stab,20:Hiss,28:Chomp,36:Vine Snap,45:Toxic Spore,55:Rally,65:Stampede,80:Graze
+Penguin||Ice|Water|U|snow||60,60,65,55|Snowball,Beak Stab,Frost Fog,Aqua Dash|1:Snowball,1:Spritz,5:Frost Fog,10:Beak Stab,15:Ice Nip,20:Swipe,28:Aqua Dash,36:Dash,45:Icicle,55:Undertow,65:Cute Eyes,80:Drench
+Armadillo||Ground||C|badlands||50,50,85,40|Bonk,Roll Up,Swipe,Burrow|1:Bonk,1:Mud Fling,5:Roll Up,10:Swipe,15:Sandblast,20:Burrow,28:Dust Kick,36:Rock Drop
+Anteater|Armadillo|Ground||R|badlands||75,85,85,55|Swipe,Brace,Burrow,Rock Drop|1:Mud Fling,1:Brace,5:Swipe,10:Sandblast,15:Dust Kick,20:Burrow,28:Tendril,36:Rock Drop,45:Roll Up,55:Tremor,65:Cute Eyes,80:Landslide
+Snifflet||Grass|Ground|U|forest||60,45,55,35|Mud Fling,Cute Eyes,Leaf Flick,Burrow|1:Leaf Flick,1:Mud Fling,5:Cute Eyes,10:Thorn Stab,15:Fluff Up,20:Sandblast,28:Burrow,36:Graze
+Sniffer|Snifflet|Grass|Ground|V|||120,85,95,40|Pollen Dust,Burrow,Root Slam,Tremor|1:Leaf Flick,1:Mud Fling,5:Pollen Dust,10:Thorn Stab,15:Sandblast,20:Fluff Up,28:Burrow,36:Vine Snap,45:Nectar,55:Root Slam,65:Tremor,80:Graze
+Donkey||Overworld||C|savanna||60,55,55,55|Bonk,Graze,Buck,Mud Fling|1:Bonk,1:Mud Fling,5:Dash,10:Rally,15:Buck,20:Fluff Up,28:Graze,36:Stampede
+Mule|Donkey|Overworld|Ground|U|savanna||80,75,75,70|Buck,Fluff Up,Sandblast,Stampede|1:Bonk,1:Mud Fling,5:Fluff Up,10:Dash,15:Sandblast,20:Buck,28:Rally,36:Rock Drop,45:Dust Kick,55:Stampede,65:Tremor,80:Graze
+Horse||Overworld||C|plains||60,60,55,85|Bonk,Dash,Buck,Stampede|1:Bonk,1:Dash,5:Rally,10:Fluff Up,15:Buck,20:Dust Kick,28:Graze,36:Stampede
+Zombie Horse|Horse|Undead||U|plains|n|75,75,65,85|Rot Claw,Dash,Buck,Grave Smash|1:Bonk,1:Rot Claw,5:Dash,10:Groan,15:Buck,20:Life Leech,28:Horde Call,36:Night Raid,45:Graze,55:Grave Smash
+Skeleton Horse|Zombie Horse|Undead||V|||90,95,80,115|Dash,Bone Shot,Life Leech,Grave Smash|1:Bonk,1:Rot Claw,5:Dash,10:Bone Shot,15:Decay,20:Buck,28:Life Leech,36:Groan,45:Night Raid,55:Horde Call,65:Grave Smash,80:Undying
+Camel||Ground|Overworld|U|desert||75,60,65,60|Mud Fling,Dash,Buck,Sandblast|1:Bonk,1:Mud Fling,5:Dash,10:Dust Kick,15:Sandblast,20:Buck,28:Rally,36:Graze
+Camel Husk|Camel|Ground|Undead|U|||90,75,80,55|Rot Claw,Dust Kick,Sandblast,Grave Smash|1:Bonk,1:Mud Fling,5:Rot Claw,10:Dust Kick,15:Groan,20:Sandblast,28:Buck,36:Dash,45:Graze,55:Grave Smash
+Skeleton Camel|Camel Husk|Ground|Undead|V|||105,100,95,65|Dust Kick,Bone Shot,Tremor,Grave Smash|1:Bonk,1:Mud Fling,5:Rot Claw,10:Dust Kick,15:Bone Shot,20:Sandblast,28:Groan,36:Buck,45:Dash,55:Grave Smash,65:Tremor,80:Graze
+Alpaca||Overworld||C|mountain||55,45,55,50|Bonk,Fluff Up,Cute Eyes,Buck|1:Bonk,1:Spritz,5:Fluff Up,10:Cute Eyes,15:Buck,20:Dash,28:Rally,36:Stampede
+Llama|Alpaca|Overworld||U|mountain||75,65,70,55|Buck,Fluff Up,Rally,Stampede|1:Bonk,1:Spritz,5:Fluff Up,10:Rally,15:Buck,20:Dash,28:Rock Drop,36:Cute Eyes,45:Graze,55:Stampede
+Trader Llama|Llama|Overworld||R|||95,90,95,65|Buck,Trade,Rally,Stampede|1:Bonk,1:Spritz,5:Rally,10:Swipe,15:Dash,20:Venom Fang,28:Buck,36:Trade,45:Rock Drop,55:Decoy,65:Stampede,80:Graze
+Snow Golem||Ice||U|snow||60,55,45,50|Snowball,Frost Fog,Ice Nip,Icicle|1:Bonk,1:Snowball,5:Frost Fog,10:Ice Nip,15:Shield Wall,20:Rally,28:Icicle,36:Ice Coat,45:Snow Slam,55:Decoy,65:Flash Freeze,80:Glacier Crash
+Villager||Overworld||U|plains||60,40,60,45|Bonk,Trade,Clang,Shield Wall|1:Bonk,1:Shield Wall,5:Dash,10:Clang,15:Rally,20:Trade,28:Decoy,36:Graze
+Wandering Trader|Villager|Overworld|Magic|R|||75,70,70,65|Trade,Decoy,Heal Brew,Mana Burst|1:Bonk,1:Magic Orb,5:Sap Brew,10:Clang,15:Dash,20:Hex Slash,28:Trade,36:Mana Burst,45:Decoy,55:Heal Brew,65:Prism Beam,80:Barter
+Pillager|Villager|Metal|Overworld|U|||70,80,65,60|Clang,Rally,Quick Shot,Cleave|1:Bonk,1:Rally,5:Clang,10:Bone Shot,15:Whetstone,20:Quick Shot,28:Polish,36:Cleave,45:Dash,55:Iron Punch
+Vindicator|Villager|Metal|Overworld|R|||75,100,65,70|Berserk,Clang,Cleave,Iron Punch|1:Bonk,1:Whetstone,5:Clang,10:Shield Wall,15:Polish,20:Dash,28:Cleave,36:Rally,45:Iron Punch,55:Berserk,65:Decoy,80:Anvil Crash
+Evoker|Villager|Magic|Overworld|R|||65,95,65,60|Hex Slash,Dizzy Spell,Fang Trap,Vex Swarm|1:Bonk,1:Magic Orb,5:Dash,10:Clang,15:Hex Slash,20:Dizzy Spell,28:Fang Trap,36:Mana Burst,45:Decoy,55:Vex Swarm
+Witch|Villager|Magic|Overworld|U|||70,75,75,60|Toxic Brew,Sap Brew,Heal Brew,Mana Burst|1:Bonk,1:Magic Orb,5:Toxic Brew,10:Clang,15:Sap Brew,20:Hex Slash,28:Smoulder,36:Heal Brew,45:Mana Burst,55:Dizzy Spell
+Zombie Villager|Villager|Undead|Overworld|U|||75,65,70,50|Rot Claw,Groan,Life Leech,Undying|1:Bonk,1:Rot Claw,5:Groan,10:Clang,15:Dash,20:Life Leech,28:Shield Wall,36:Night Raid,45:Rally,55:Grave Smash,65:Horde Call,80:Undying
+Chillager|Pillager|Ice|Metal|V|||90,105,90,75|Ice Nip,Flash Freeze,Quick Shot,Snow Slam|1:Bonk,1:Snowball,5:Whetstone,10:Clang,15:Ice Nip,20:Frost Fog,28:Quick Shot,36:Polish,45:Cleave,55:Shield Wall,65:Snow Slam,80:Flash Freeze
+Iceologer|Evoker|Ice|Magic|V|||85,120,85,70|Frost Fog,Fang Trap,Snow Slam,Glacier Crash|1:Magic Orb,1:Snowball,5:Frost Fog,10:Ice Nip,15:Hex Slash,20:Decoy,28:Fang Trap,36:Icicle,45:Mana Burst,55:Snow Slam,65:Flash Freeze,80:Glacier Crash
+Illusioner|Witch|Magic||V|||80,110,75,100|Decoy,Blackout,Bone Shot,Mana Burst|1:Bonk,1:Magic Orb,5:Blackout,10:Clang,15:Bone Shot,20:Hex Slash,28:Shield Wall,36:Quick Shot,45:Mana Burst,55:Decoy,65:Prism Beam,80:Dizzy Spell
+Ravager||Overworld|Ground|V|darkforest||115,110,95,50|Chomp,Berserk,Stampede,Tremor|1:Bonk,1:Mud Fling,5:Dash,10:Brace,15:Chomp,20:Sandblast,28:Buck,36:Roll Up,45:Rally,55:Stampede,65:Tremor,80:Berserk
+Zombie||Undead||C|plains|n|55,55,50,40|Rot Claw,Groan,Horde Call,Grave Smash|1:Bonk,1:Rot Claw,5:Groan,10:Horde Call,15:Chomp,20:Life Leech,28:Berserk,36:Grave Smash
+Frostbite|Zombie|Undead|Ice|U|snow|n|75,75,75,45|Rot Claw,Flash Freeze,Ice Nip,Icicle|1:Bonk,1:Rot Claw,5:Snowball,10:Groan,15:Ice Nip,20:Brace,28:Chomp,36:Berserk,45:Icicle,55:Flash Freeze
+Drowned|Zombie|Undead|Water|U|ocean|n|75,80,70,55|Rot Claw,Drench,Aqua Dash,Trident|1:Bonk,1:Rot Claw,5:Spritz,10:Drench,15:Aqua Dash,20:Chomp,28:Conduit,36:Undertow,45:Groan,55:Trident
+Husk|Zombie|Undead|Ground|U|desert|n|80,75,75,45|Rot Claw,Dust Kick,Sandblast,Grave Smash|1:Bonk,1:Mud Fling,5:Rot Claw,10:Dust Kick,15:Groan,20:Chomp,28:Sandblast,36:Brace,45:Berserk,55:Grave Smash
+Frost Giant|Frostbite|Undead|Ice|V|||125,115,100,35|Ice Coat,Grave Smash,Snow Slam,Glacier Crash|1:Bonk,1:Rot Claw,5:Snowball,10:Ice Coat,15:Ice Nip,20:Chomp,28:Groan,36:Grave Smash,45:Snow Slam,55:Stampede,65:Tremor,80:Glacier Crash
+Drowned King|Drowned|Undead|Water|V|||105,115,95,65|Conduit,Trident,Grave Smash,Tidal Wave|1:Bonk,1:Rot Claw,5:Spritz,10:Conduit,15:Aqua Dash,20:Shield Wall,28:Undertow,36:Trident,45:Grave Smash,55:Hydro Beam,65:Groan,80:Tidal Wave
+Desert Dweller|Husk|Undead|Ground|V|||110,110,100,55|Dust Kick,Burrow,Grave Smash,Landslide|1:Bonk,1:Mud Fling,5:Rot Claw,10:Dust Kick,15:Chomp,20:Sandblast,28:Burrow,36:Rock Drop,45:Groan,55:Grave Smash,65:Tremor,80:Landslide
+Skeleton||Undead||C|cave||45,65,40,55|Rot Claw,Whetstone,Bone Shot,Life Leech|1:Rot Claw,1:Whetstone,5:Groan,10:Bone Shot,15:Life Leech,20:Quick Shot,28:Horde Call,36:Brace
+Stray|Skeleton|Undead|Ice|U|snow|n|65,80,60,65|Ice Nip,Frost Fog,Bone Shot,Icicle|1:Rot Claw,1:Snowball,5:Frost Fog,10:Ice Nip,15:Bone Shot,20:Groan,28:Life Leech,36:Quick Shot,45:Whetstone,55:Icicle,65:Brace,80:Horde Call
+Bogged|Skeleton|Undead|Grass|U|swamp|n|65,80,60,60|Thorn Stab,Toxic Spore,Bone Shot,Vine Snap|1:Leaf Flick,1:Rot Claw,5:Toxic Spore,10:Bone Shot,15:Thorn Stab,20:Venom Fang,28:Groan,36:Life Leech,45:Quick Shot,55:Vine Snap,65:Whetstone,80:Brace
+Parched|Skeleton|Undead|Ground|U|desert|n|65,80,60,65|Sap Brew,Bone Shot,Sandblast,Dust Kick|1:Mud Fling,1:Rot Claw,5:Sap Brew,10:Bone Shot,15:Dust Kick,20:Sandblast,28:Life Leech,36:Quick Shot,45:Groan,55:Rock Drop,65:Whetstone,80:Brace
+Wither Skeleton||Undead|Nether|R|basalt||70,85,65,60|Bone Shot,Decay,Wither Cut,Soul Flame|1:Rot Claw,1:Decay,5:Groan,10:Bone Shot,15:Whetstone,20:Soul Flame,28:Wither Cut,36:Berserk
+Wither|Wither Skeleton|Undead|Nether|L|||120,125,95,80|Decay,Wither Cut,Nosedive,Skull Bomb|1:Rot Claw,1:Decay,5:Groan,10:Soul Flame,15:Wither Cut,20:Fireball,28:Night Raid,36:Undying,45:Nosedive,55:Berserk,65:Hellfire,80:Skull Bomb
+Pink Wither||Magic||V|cherry||110,100,100,85|Cute Eyes,Hex Slash,Heal Brew,Skull Bomb|1:Magic Orb,1:Cute Eyes,5:Decay,10:Air Burst,15:Hex Slash,20:Happy Jig,28:Mana Burst,36:Nosedive,45:Heal Brew,55:Prism Beam,65:Decoy,80:Skull Bomb
+Cave Spider||Overworld||U|cave||40,60,40,75|Bonk,Web Trap,Venom Fang,Chomp|1:Bonk,1:Web Trap,5:Swipe,10:Dash,15:Chomp,20:Venom Fang,28:Burrow,36:Rally
+Spider|Cave Spider|Overworld||C|||60,75,55,75|Web Trap,Hiss,Venom Fang,Stampede|1:Bonk,1:Web Trap,5:Swipe,10:Hiss,15:Chomp,20:Venom Fang,28:Burrow,36:Dash,45:Night Raid,55:Rally,65:Stampede,80:Shriek
+Fizzler||Grass||C|darkforest||40,55,40,50|Bonk,Hiss,Leaf Flick,Thorn Stab|1:Bonk,1:Leaf Flick,5:Hiss,10:Toxic Spore,15:Thorn Stab,20:Vine Snap,28:Dash,36:Heat Up
+Creeper|Fizzler|Grass||U|darkforest||60,80,55,60|Hiss,Leaf Flick,Vine Snap,Detonate|1:Leaf Flick,1:Hiss,5:Toxic Spore,10:Thorn Stab,15:Vine Snap,20:Dash,28:Fireball,36:Heat Up,45:Smoulder,55:Detonate
+Overgrown Creeper|Creeper|Grass||V|||95,115,85,60|Toxic Spore,Root Slam,Full Bloom,Detonate|1:Leaf Flick,1:Toxic Spore,5:Hard Bark,10:Thorn Stab,15:Vine Snap,20:Dash,28:Heat Up,36:Root Slam,45:Pollen Dust,55:Full Bloom,65:Sun Soak,80:Detonate
+Slime||Water||C|swamp||60,45,50,40|Bonk,Mud Fling,Aqua Heal,Chomp|1:Bonk,1:Mud Fling,5:Spritz,10:Drench,15:Aqua Dash,20:Chomp,28:Aqua Heal,36:Undertow
+Magma Cube|Slime|Fire|Nether|C|basalt||75,70,80,50|Singe,Lava Soak,Soul Flame,Magma Crash|1:Singe,1:Heat Up,5:Scorch,10:Roll Up,15:Soul Flame,20:Fireball,28:Lava Soak,36:Berserk,45:Magma Crash,55:Basalt Bash
+Sulfur Cube|Magma Cube|Fire|Ground|V|||100,95,110,50|Toxic Spore,Smoulder,Magma Crash,Landslide|1:Mud Fling,1:Singe,5:Toxic Spore,10:Sandblast,15:Smoulder,20:Rock Drop,28:Scorch,36:Magma Crash,45:Tremor,55:Hard Shell,65:Landslide,80:Detonate
+Warden||Sculk||V|deepdark||125,120,100,50|Eavesdrop,Echo,Blackout,Sonic Blast|1:Echo,1:Eavesdrop,5:Blackout,10:Tendril,15:Groan,20:Soul Sap,28:Brace,36:Sonic Blast
+Watcher|Warden|Sculk||V|||125,125,105,75|Catalyst,Tendril,Soul Sap,Sonic Blast|1:Echo,1:Void Stare,5:Eavesdrop,10:Tendril,15:Blackout,20:Soul Sap,28:Groan,36:Catalyst,45:Tremor,55:Sonic Blast
+Carapace|Watcher|Sculk|Metal|V|||140,125,135,45|Hard Shell,Soul Sap,Anvil Crash,Sonic Blast|1:Clang,1:Hard Shell,5:Echo,10:Polish,15:Tendril,20:Soul Sap,28:Shield Wall,36:Iron Punch,45:Tremor,55:Groan,65:Anvil Crash,80:Sonic Blast
+Strider||Nether|Fire|U|wastes basalt||65,60,70,65|Singe,Lava Soak,Buck,Soul Flame|1:Singe,1:Scorch,5:Dash,10:Buck,15:Soul Flame,20:Heat Up,28:Fireball,36:Crimson Rush,45:Lava Soak,55:Stampede,65:Basalt Bash,80:Berserk
+Eyeblossom Imp||Grass|Magic|U|pale||45,55,45,75|Leaf Flick,Pollen Dust,Thorn Stab,Hex Slash|1:Leaf Flick,1:Magic Orb,5:Pollen Dust,10:Swipe,15:Thorn Stab,20:Dizzy Spell,28:Hex Slash,36:Decoy
+Creaking|Eyeblossom Imp|Grass|Magic|R|pale||80,90,95,50|Hard Bark,Void Stare,Vine Snap,Root Slam|1:Leaf Flick,1:Magic Orb,5:Hard Bark,10:Swipe,15:Thorn Stab,20:Void Stare,28:Hex Slash,36:Vine Snap,45:Groan,55:Root Slam,65:Dizzy Spell,80:Decoy
+Ghastling||Nether|Flying|U|soul||45,40,45,55|Bonk,Cute Eyes,Flap,Singe|1:Bonk,1:Flap,5:Singe,10:Cute Eyes,15:Updraft,20:Air Burst,28:Soul Flame,36:Berserk
+Happy Ghast|Ghastling|Flying|Nether|R|||95,60,80,65|Snowball,Updraft,Air Burst,Aqua Heal|1:Snowball,1:Spritz,5:Updraft,10:Cute Eyes,15:Air Burst,20:Swoop,28:Happy Jig,36:Soul Flame,45:Aqua Heal,55:Berserk
+Ghast|Happy Ghast|Nether|Flying|R|||95,115,65,80|Wail,Soul Flame,Fireball,Hellfire|1:Air Burst,1:Wail,5:Shriek,10:Swoop,15:Soul Flame,20:Updraft,28:Fireball,36:Crimson Rush,45:Hiss,55:Berserk,65:Firestorm,80:Hellfire
+Enderling||Ender||C|warped end||45,55,45,70|Bonk,Warp,Pearl Shot,Warp Strike|1:Bonk,1:Pearl Shot,5:Warp,10:Swipe,15:Void Stare,20:Warp Strike,28:Blackout,36:Decoy
+Enderman|Enderling|Ender||U|warped||75,90,65,95|Warp,Void Stare,Warp Strike,Void Slash|1:Pearl Shot,1:Warp,5:Swipe,10:Void Stare,15:Warp Strike,20:Shriek,28:Blackout,36:Void Slash,45:Decoy,55:Oblivion
+Shulker||Ender||R|end||65,65,120,25|Pearl Shot,Hard Shell,Homing Shot,Warp|1:Pearl Shot,1:Hard Shell,5:Warp,10:Air Burst,15:Warp Strike,20:Void Stare,28:Homing Shot,36:Shield Wall,45:Void Slash,55:Brace,65:Decoy,80:Oblivion
+Mega Spud||Grass|Ground|L|||120,105,115,35|Toxic Spore,Rock Drop,Root Slam,Landslide|1:Bonk,1:Leaf Flick,5:Mud Fling,10:Toxic Spore,15:Thorn Stab,20:Sandblast,28:Burrow,36:Roll Up,45:Rock Drop,55:Root Slam,65:Dust Kick,80:Landslide
+Dragon Egg||Ender||L|||0,0,0,0||
+Ender Dragon|Dragon Egg|Ender|Flying|L|||130,130,110,90|End Crystal,Nosedive,End Breath,Oblivion|1:Pearl Shot,1:Warp,5:Swipe,10:Air Burst,15:Updraft,20:Warp Strike,28:Shriek,36:Nosedive,45:End Breath,55:End Crystal,65:Cyclone,80:Oblivion
+Fox||Overworld||U|taiga|n|50,60,45,85|Bonk,Dash,Chomp,Burrow|1:Bonk,1:Dash,5:Swipe,10:Rally,15:Chomp,20:Burrow,28:Hiss,36:Play Dead
+Kitsune|Fox|Magic|Fire|V|||80,100,75,110|Dizzy Spell,Scorch,Mana Burst,Fireball|1:Magic Orb,1:Singe,5:Scorch,10:Swipe,15:Chomp,20:Hex Slash,28:Dash,36:Fireball,45:Mana Burst,55:Dizzy Spell,65:Decoy,80:Firestorm
+Endermite||Ender||C|end||35,50,45,60|Bonk,Warp,Chomp,Pearl Shot|1:Bonk,1:Pearl Shot,5:Warp,10:Chomp,15:Venom Fang,20:Burrow,28:Warp Strike,36:Void Stare
+Ender Scuttler|Endermite|Ender||R|end||65,85,90,75|Warp Strike,Hard Shell,Void Stare,Void Slash|1:Bonk,1:Pearl Shot,5:Hard Shell,10:Chomp,15:Venom Fang,20:Void Stare,28:Burrow,36:Warp Strike,45:Warp,55:Void Slash,65:Roll Up,80:Oblivion
+Goat||Overworld|Ground|U|mountain||60,75,60,70|Bonk,Dash,Buck,Rock Drop|1:Bonk,1:Mud Fling,5:Dash,10:Rally,15:Sandblast,20:Buck,28:Dust Kick,36:Rock Drop,45:Brace,55:Stampede,65:Tremor,80:Graze
+Polar Bear||Ice|Overworld|R|snow||90,90,80,60|Swipe,Fluff Up,Ice Nip,Snow Slam|1:Bonk,1:Snowball,5:Fluff Up,10:Ice Nip,15:Swipe,20:Dash,28:Chomp,36:Hiss,45:Icicle,55:Frost Fog,65:Snow Slam,80:Rally
+Copper Golem||Metal||U|dripstone||50,55,75,45|Bonk,Polish,Clang,Iron Punch|1:Bonk,1:Polish,5:Clang,10:Shield Wall,15:Brace,20:Whetstone,28:Cleave,36:Iron Punch
+Iron Golem|Copper Golem|Metal||R|||110,105,120,35|Shield Wall,Clang,Iron Punch,Anvil Crash|1:Clang,1:Shield Wall,5:Polish,10:Brace,15:Rock Drop,20:Cleave,28:Whetstone,36:Iron Punch,45:Rally,55:Tremor,65:Hard Shell,80:Anvil Crash
+Parrot||Flying||C|jungle||45,50,45,80|Flap,Happy Jig,Beak Stab,Swoop|1:Flap,1:Happy Jig,5:Beak Stab,10:Swipe,15:Updraft,20:Air Burst,28:Swoop,36:Glide,45:Nosedive,55:Rally,65:Hiss,80:Cyclone

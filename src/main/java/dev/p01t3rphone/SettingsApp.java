@@ -236,7 +236,7 @@ final class SettingsApp {
         y = nav(c, y, Icon.FRIENDS, "Friends", null, () -> go(Sub.FRIENDS), false);
         y += 8;
         card(c, y, ROW);
-        ScreenTime.Day today = ScreenTime.day(java.time.LocalDate.now());
+        ScreenTime.Day today = ScreenTime.day(java.time.LocalDate.now(java.time.ZoneOffset.UTC));
         y = nav(c, y, Icon.SCREEN_TIME, "Screen Time", ScreenTime.format(today == null ? 0 : today.total), () -> go(Sub.SCREEN_TIME), false);
         return y + 6;
     }
@@ -244,7 +244,7 @@ final class SettingsApp {
     /** Screen time: today by real-world hour, the last 7 days, and today's apps. */
     private static float screenTime(Canvas c, float y) {
         int W = PhoneUI.W;
-        java.time.LocalDate now = java.time.LocalDate.now();
+        java.time.LocalDate now = java.time.LocalDate.now(java.time.ZoneOffset.UTC);
         ScreenTime.Day today = ScreenTime.day(now);
         long total = today == null ? 0 : today.total;
 
@@ -259,7 +259,7 @@ final class SettingsApp {
         long max = 1;
         if (today != null) for (long v : today.hours) max = Math.max(max, v);
         max = Math.max(max, 15 * 60_000L);   // a few minutes shouldn't fill the chart
-        int nowHour = java.time.LocalTime.now().getHour();
+        int nowHour = java.time.LocalTime.now(java.time.ZoneOffset.UTC).getHour();
         c.fill(cx0, cy1, cx1, cy1 + 1, Theme.line, 3);
         for (int i = 0; i < 24; i++) {
             long v = today == null ? 0 : today.hours[i];
@@ -268,7 +268,8 @@ final class SettingsApp {
             float x0 = Math.round(cx0 + i * bw), x1 = Math.max(x0 + 1, Math.round(cx0 + (i + 1) * bw) - 1);
             c.fill(x0, cy1 - bh, x1, cy1, i == nowHour ? Theme.accent : Canvas.lerp(Theme.accent, Theme.section, 0.4F), 3);
         }
-        for (int i = 0; i < 24; i += 6) c.text(String.valueOf(i), Math.round(cx0 + i * bw), cy1 + 3, Theme.fnt);
+        int shift = Math.floorDiv(java.time.OffsetDateTime.now().getOffset().getTotalSeconds(), 3600);   // the hours it says are yours
+        for (int i = 0; i < 24; i += 6) c.text(String.valueOf(Math.floorMod(i + shift, 24)), Math.round(cx0 + i * bw), cy1 + 3, Theme.fnt);
         y += h + 8;
 
         // the last seven days

@@ -27,16 +27,19 @@ final class LockScreen {
         int big = c.width(t) * 3 <= W - 6 ? 3 : 2;
         c.text(Component.literal(t).getVisualOrderText(), Math.round((W - c.width(t) * big) / 2F), 39, ink, big);
 
-        // notifications: unread chats, newest first
+        // notifications, each until its app is opened: chats with something new, then the rest, newest first
         float y = 39 + 8 * big + 10;
-        int shown = 0;
+        int shown = 0, more = 0;
         for (Chat ch : EssentialBridge.chats) {
-            if (ch.unread() <= 0) continue;
-            if (y + 24 > H - 16 || shown >= 4) break;
+            if (!Banners.onLock(ch)) continue;
+            if (y + 24 > H - 25 || shown >= 4) {
+                more++;
+                continue;
+            }
             c.round(4, y, W - 4, y + 22, 2, 0xFF2C2C32, 2);
             c.face(People.skin(ch.face()), 7, y + 3, 16, 3);
             c.text(PhoneUI.fit(c, ch.title(), W - 34), 27, y + 3, 0xFFFFFFFF);
-            c.text(PhoneUI.fit(c, ch.preview(), W - 34), 27, y + 12, 0xFFB4B4BA);
+            Emoji.drawFit(c, ch.preview(), 27, y + 12, W - 34, 0xFFB4B4BA);
             c.hit(4, y, W - 4, y + 22, p -> {
                 unlock();
                 PhoneUI.openChat(ch);
@@ -45,7 +48,10 @@ final class LockScreen {
             shown++;
         }
         for (Banners.LockItem n : Banners.lockScreen()) {   // other notifications (joins, the timer)
-            if (y + 24 > H - 16 || shown >= 5) break;
+            if (y + 24 > H - 25) {
+                more++;
+                continue;
+            }
             c.round(4, y, W - 4, y + 22, 2, 0xFF2C2C32, 2);
             float tx = 8;
             if (n.face() != null) {
@@ -55,9 +61,16 @@ final class LockScreen {
             String when = PhoneUI.fit(c, ago(n.when()), 30);
             c.text(when, W - 7 - c.width(when), y + 3, 0xFF8E8E96);
             c.text(PhoneUI.fit(c, n.title(), W - 12 - tx - c.width(when)), tx, y + 3, 0xFFFFFFFF);
-            c.text(PhoneUI.fit(c, n.text(), W - 6 - tx), tx, y + 12, 0xFFB4B4BA);
+            Emoji.drawFit(c, n.text(), tx, y + 12, W - 6 - tx, 0xFFB4B4BA);
+            c.hit(4, y, W - 4, y + 22, p -> {
+                unlock();
+                PhoneUI.open(n.app());
+            });
             y += 25;
-            shown++;
+        }
+        if (more > 0) {
+            String m = more + " more";
+            c.text(m, Math.round((W - c.width(m)) / 2F), y, ink);
         }
         if (VoiceBridge.incoming != null) {
             String s = PhoneUI.fit(c, VoiceBridge.incoming.from() + " is calling", W - 10);
@@ -87,7 +100,6 @@ final class LockScreen {
     static void unlock() {
         if (!locked) return;
         locked = false;
-        Banners.unlocked();   // seen
         PhoneUI.slideAway(PhoneUI.page, true);   // the lock screen slides up, uncovering the phone
         PhoneUI.clickSound();
     }

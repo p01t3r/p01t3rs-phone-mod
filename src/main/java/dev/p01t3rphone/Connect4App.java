@@ -181,12 +181,12 @@ final class Connect4App {
 
     private static int choose(int[] b, int level) {
         ThreadLocalRandom rnd = ThreadLocalRandom.current();
-        if (level == 0 && rnd.nextDouble() < 0.3) {   // Easy: sometimes just anywhere
+        if (rnd.nextDouble() < (level == 0 ? 0.3 : level == 1 ? 0.12 : 0)) {   // Easy, and Medium less often: just anywhere
             int col;
             do col = rnd.nextInt(COLS); while (b[col] != 0);
             return col;
         }
-        int depth = level == 0 ? 2 : level == 1 ? 4 : 7;
+        int depth = level == 0 ? 2 : level == 1 ? 3 : 7;
         int bestCol = -1, best = Integer.MIN_VALUE;
         for (int col : ORDER) {
             int r = rowFor(b, col);

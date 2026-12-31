@@ -145,6 +145,18 @@ final class MapsApp {
                 deleteArmed = 0;
             });
         }
+        for (Addons.AddonApp a : Addons.LIST) {   // what add-ons have on the map
+            if (!HomeScreen.installed(a.id)) continue;
+            for (Addons.Pin p : a.pins()) {
+                float sx = (float) (midX + (p.x() - cx) * z), sy = (float) (midY + (p.z() - cz) * z);
+                if (sx < 4 || sx > W - 4 || sy < top + 4 || sy > bottom - 4) continue;
+                c.image(p.icon(), sx - 4, sy - 4, 8, 8, 3);
+                if (zoom >= 3) {
+                    String n = PhoneUI.fit(c, p.name(), 60);
+                    c.text(n, Math.round(sx - c.width(n) / 2F), Math.round(sy - 14), 0xFFFFFFFF);
+                }
+            }
+        }
         // you: an arrow pointing the way you face
         float yx = (float) (midX + (px - cx) * z), yy = (float) (midY + (pz - cz) * z);
         if (yx > -4 && yx < W + 4 && yy > top - 4 && yy < bottom + 4) arrow(c, yx, yy, mc.player.getYRot());

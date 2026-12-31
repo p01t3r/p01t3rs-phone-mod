@@ -26,6 +26,7 @@ final class Emoji {
     private static final List<String> recent = new ArrayList<>();
     private static boolean recentLoaded;
     static final float SIZE = 9;   // in a line of text
+    static final float BUBBLE = 13;   // in a chat bubble (its lines grow to fit)
 
     private Emoji() {
     }
@@ -89,12 +90,16 @@ final class Emoji {
 
     /** A line's width with its emojis drawn as pictures. */
     static float width(Canvas c, String line) {
+        return width(c, line, SIZE);
+    }
+
+    static float width(Canvas c, String line, float size) {
         float w = 0;
         int pos = 0;
         Matcher m = TOKEN.matcher(line);
         while (m.find()) {
             if (get(m.group(1)) == null) continue;
-            w += c.width(line.substring(pos, m.start())) + SIZE + 1;
+            w += c.width(line.substring(pos, m.start())) + size + 1;
             pos = m.end();
         }
         return w + c.width(line.substring(pos));
@@ -102,6 +107,12 @@ final class Emoji {
 
     /** A line of text with its emojis as pictures. */
     static void draw(Canvas c, String line, float x, float y, int ink) {
+        draw(c, line, x, y, ink, SIZE);
+    }
+
+    /** {@code y} is the text's top; the pictures sit centred on it. */
+    static void draw(Canvas c, String line, float x, float y, int ink, float size) {
+        float iy = y - (size == SIZE ? 1 : Math.round((size - 7) / 2F));
         int pos = 0;
         Matcher m = TOKEN.matcher(line);
         c.exact(true);
@@ -111,13 +122,115 @@ final class Emoji {
             String before = line.substring(pos, m.start());
             if (!before.isEmpty()) c.text(before, x, y, ink);
             x += c.width(before);
-            c.image(id, x, y - 1, SIZE, SIZE, 3);
-            x += SIZE + 1;
+            c.image(id, x, iy, size, size, 3);
+            x += size + 1;
             pos = m.end();
         }
         c.exact(false);
         String rest = line.substring(pos);
         if (!rest.isEmpty()) c.text(rest, x, y, ink);
+    }
+
+    /** Lines that fit {@code room}, with emojis measured as pictures {@code size} wide (words kept whole when they fit). */
+    static List<String> wrap(Canvas c, String text, float room, float size) {
+        List<String> out = new ArrayList<>();
+        for (String para : text.split("\n", -1)) {
+            String line = "";
+            for (String word : para.split(" ", -1)) {
+                String next = line.isEmpty() ? word : line + " " + word;
+                if (width(c, next, size) <= room || line.isEmpty() && width(c, word, size) <= room) {
+                    line = next;
+                    continue;
+                }
+                if (!line.isEmpty()) out.add(line);
+                line = "";
+                if (width(c, word, size) <= room) {   // on the next line
+                    line = word;
+                    continue;
+                }
+                // a word too long for a line on its own: cut it (never inside an emoji)
+                Matcher m = TOKEN.matcher(word);
+                int pos = 0;
+                List<String> parts = new ArrayList<>();
+                while (m.find()) {
+                    if (get(m.group(1)) == null) continue;
+                    for (char ch : word.substring(pos, m.start()).toCharArray()) parts.add(String.valueOf(ch));
+                    parts.add(m.group());
+                    pos = m.end();
+                }
+                for (char ch : word.substring(pos).toCharArray()) parts.add(String.valueOf(ch));
+                for (String part : parts) {
+                    if (!line.isEmpty() && width(c, line + part, size) > room) {
+                        out.add(line);
+                        line = "";
+                    }
+                    line += part;
+                }
+            }
+            out.add(line);
+        }
+        return out;
+    }
+
+    // ------------------------------------------------------------------ one line, cut to fit (previews, notifications)
+
+    /** A piece of a line: text, or an emoji (text null). */
+    record Seg(String text, Identifier emoji) {
+    }
+
+    /** The line in pieces, cut to {@code room} pixels with ".." if it's too long (emojis aren't cut in half). */
+    static List<Seg> fit(String line, java.util.function.ToIntFunction<String> width, float room) {
+        List<Seg> segs = new ArrayList<>();
+        int pos = 0;
+        Matcher m = TOKEN.matcher(line);
+        while (m.find()) {
+            Identifier id = get(m.group(1));
+            if (id == null) continue;
+            if (m.start() > pos) segs.add(new Seg(line.substring(pos, m.start()), null));
+            segs.add(new Seg(null, id));
+            pos = m.end();
+        }
+        if (pos < line.length()) segs.add(new Seg(line.substring(pos), null));
+        float total = 0;
+        for (Seg g : segs) total += g.text != null ? width.applyAsInt(g.text) : SIZE + 1;
+        if (total <= room) return segs;
+        float left = room - width.applyAsInt("..");
+        List<Seg> out = new ArrayList<>();
+        for (Seg g : segs) {
+            float w = g.text != null ? width.applyAsInt(g.text) : SIZE + 1;
+            if (w <= left) {
+                out.add(g);
+                left -= w;
+                continue;
+            }
+            if (g.text != null) {   // as much of this text as fits
+                int end = g.text.length();
+                while (end > 0 && width.applyAsInt(g.text.substring(0, end)) > left) end--;
+                if (end > 0) out.add(new Seg(g.text.substring(0, end), null));
+            }
+            break;
+        }
+        out.add(new Seg("..", null));
+        return out;
+    }
+
+    /** On the phone: a line with emojis as pictures, cut to fit. */
+    static void drawFit(Canvas c, String line, float x, float y, float room, int ink) {
+        if (!has(line)) {
+            c.text(PhoneUI.fit(c, line, room), x, y, ink);
+            return;
+        }
+        for (Seg g : fit(line, c::width, room)) {
+            if (g.text != null) {
+                c.text(g.text, x, y, ink);
+                x += c.width(g.text);
+            } else {
+                c.exact(true);
+                c.image(g.emoji, x, y - 1, SIZE, SIZE, 3);
+                c.exact(false);
+                x += SIZE + 1;
+            }
+        }
     }
 
     // ------------------------------------------------------------------ typing

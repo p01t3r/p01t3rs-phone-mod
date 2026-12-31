@@ -1,0 +1,8 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "dev.p01t3rphone.essentialmixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": ["EssentialNotifyMixin"],
+  "injectors": {"defaultRequire": 0}
+}

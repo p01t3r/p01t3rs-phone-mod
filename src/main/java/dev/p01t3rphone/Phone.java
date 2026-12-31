@@ -41,6 +41,7 @@ public final class Phone implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         PhoneConfig.load();
+        dev.p01t3rphone.compat.EssentialHook.apply();
         KeyMapping.Category cat = KeyMapping.Category.register(Identifier.fromNamespaceAndPath(ID, "main"));
         holdKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.p01t3rphone.hold", InputConstants.KEY_0, cat));
         lookKey = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.p01t3rphone.look", InputConstants.KEY_LALT, cat));
@@ -50,6 +51,8 @@ public final class Phone implements ClientModInitializer {
         ClientTickEvents.START_CLIENT_TICK.register(Phone::startTick);
         ClientTickEvents.END_CLIENT_TICK.register(Phone::endTick);
         VoiceBridge.init();
+        dev.p01t3rphone.compat.PunchyCompat.init();
+        dev.p01t3rphone.compat.FirstPersonModelCompat.init();
         // MineFinder's clickable chat lines
         net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback.EVENT.register((d, ctx) -> d.register(
                 net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal("minefinder")
@@ -78,6 +81,7 @@ public final class Phone implements ClientModInitializer {
     // ------------------------------------------------------------------ holding
 
     private static void takeOut(Minecraft mc) {
+        playHandBack();
         held = true;
         // clicks go to the phone from now on; let go of anything the mouse was holding down
         mc.options.keyAttack.setDown(false);
@@ -99,10 +103,60 @@ public final class Phone implements ClientModInitializer {
 
     /** Put the phone away now (before leaving a world from the Server app). */
     static void putAwayNow() {
-        if (held) putAway(Minecraft.getInstance());
+        if (held) putAwayFor(Minecraft.getInstance());
+    }
+
+    private static int handBefore = -1;   // which hand(s) held it before tuck(), or -1
+    private static boolean tucked;
+
+    /** An app that can't be left right now (a Minecraft Earth battle): into the off hand with Play mode on, not away. */
+    private static void tuck(Minecraft mc) {
+        offHand(mc);
+        tucked = playMode = true;
+        lookOn = false;
+        PhoneUI.setFocus(false);
+        PhoneUI.release(null);
+    }
+
+    /** Holds it in the off hand until untuck(). */
+    private static void offHand(Minecraft mc) {
+        if (!held) playHandBack();
+        if (inOffHand()) return;
+        if (handBefore < 0) handBefore = PhoneConfig.hand;
+        int off = offSide(mc);
+        if (held) HeldRender.swapHand(off);
+        else PhoneConfig.hand = off;
+    }
+
+    /** That app is done: back to how the phone was held (or away, if that's what was asked for). */
+    static void untuck() {
+        boolean away = held && tucked && playMode;
+        tucked = false;
+        if (handBefore >= 0) {
+            if (away || !held || Minecraft.getInstance().player == null) {
+                PhoneConfig.hand = handBefore;
+                PhoneConfig.save();
+            } else HeldRender.swapHand(handBefore);
+        }
+        handBefore = -1;
+        if (away) putAwayFor(Minecraft.getInstance());
+    }
+
+    /** Take the phone out in the off hand, unlocked and with the cursor, on an add-on's app: it and the world both in view. */
+    static void showAddon(Addons.AddonApp a) {
+        offHand(Minecraft.getInstance());
+        PhoneUI.openAddon(a);
+        show(PhoneUI.Page.ADDON);
+        LockScreen.locked = false;
+        playMode = false;
     }
 
     private static void putAway(Minecraft mc) {
+        if (Addons.busy() && mc.player != null && mc.player.isAlive() && !mc.player.isSpectator()) tuck(mc);
+        else putAwayFor(mc);
+    }
+
+    private static void putAwayFor(Minecraft mc) {
         held = false;
         craftGrab = false;
         if (GameKit.isGame(PhoneUI.page)) GameKit.left(PhoneUI.page);   // closing the phone ends the game
@@ -122,6 +176,7 @@ public final class Phone implements ClientModInitializer {
     }
 
     private static void leaveWorld() {
+        playHandBack();
         ScreenTime.save();
         MapData.leave();
         ServerApp.leave();
@@ -237,15 +292,21 @@ public final class Phone implements ClientModInitializer {
     private static void manageMouse(Minecraft mc) {
         MouseHandler mouse = mc.mouseHandler;
         while (playKey.consumeClick()) {
-            if (!inOffHand() || CameraApp.selfieActive()) {
-                Banners.system(null, "Hold the phone in your off hand", "");   // the phone itself saying so, not the app on screen
-                playMode = false;
-            } else {
-                playMode = !playMode;
-                lookOn = false;   // back from Play: the cursor, not Look Around
-                PhoneUI.setFocus(false);
-                PhoneUI.release(null);
+            playMode = !playMode;
+            if (playMode && !toOffHand()) {   // held some other way: into the off hand for now
+                playHand = HeldRender.handAfterSwap();
+                HeldRender.swapHand(offSide(mc));
+            } else if (!playMode && playHand >= 0) {   // and back to how it was held
+                HeldRender.swapHand(playHand);
+                playHand = -1;
             }
+            lookOn = false;   // back from Play: the cursor, not Look Around
+            PhoneUI.setFocus(false);
+            PhoneUI.release(null);
+        }
+        if (playMode && !toOffHand()) {   // changed hands: how it's held now is how it stays
+            playMode = false;
+            playHand = -1;
         }
         if (playing()) {   // the game as normal: mouse grabbed, the cursor back where it was when this ends
             while (lookKey.consumeClick()) {
@@ -345,7 +406,26 @@ public final class Phone implements ClientModInitializer {
      * clicks and keys go to the game). The Play key switches it on and off; the cursor comes back when it's off.
      */
     public static boolean playing() {
-        return held && playMode && inOffHand() && !CameraApp.selfieActive();
+        return held && playMode && toOffHand();
+    }
+
+    private static int playHand = -1;   // how the phone was held before Play mode moved it to the off hand, or -1
+
+    private static int offSide(Minecraft mc) {
+        return mc.options.mainHand().get() == net.minecraft.world.entity.HumanoidArm.RIGHT ? 0 : 2;
+    }
+
+    /** In the off hand, or on its way there. */
+    private static boolean toOffHand() {
+        return HeldRender.handAfterSwap() == offSide(Minecraft.getInstance());
+    }
+
+    /** Put away in Play mode: next time it's held the way it was before. */
+    private static void playHandBack() {
+        if (playHand < 0) return;
+        PhoneConfig.hand = playHand;
+        PhoneConfig.save();
+        playHand = -1;
     }
 
     private static boolean mainButton(int button) {

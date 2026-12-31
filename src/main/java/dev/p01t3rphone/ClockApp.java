@@ -43,7 +43,7 @@ final class ClockApp {
             leftMs = -1;
             ringAt = now;
             rings = 0;
-            Banners.alert(null, "Timer", "Time's up");
+            Banners.alert(PhoneUI.Page.CLOCK, null, "Timer", "Time's up");
         }
         // ring: a bell every 0.6 s, eight times (or until stopped)
         if (ringAt >= 0 && rings < 8 && now - ringAt >= rings * 600L) {

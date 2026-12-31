@@ -22,6 +22,7 @@ final class ControlCentre {
     }
 
     static void close() {
+        pull = -1;
         if (!open) return;
         open = false;
         at = Util.getMillis();
@@ -72,6 +73,7 @@ final class ControlCentre {
                 public void release(float[] p) {
                     float got = pull;
                     pull = -1;
+                    if (got < 0) return;   // put away meanwhile
                     if (got < 0.02F || got > 0.25F) {   // a tap, or pulled far enough
                         PhoneUI.clickSound();
                         show(got);

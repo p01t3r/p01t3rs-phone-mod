@@ -59,7 +59,7 @@ public final class Seen {
     private static void add(UUID uuid) {
         if (uuid == null || !seen.add(uuid)) return;
         try {
-            Files.write(FILE, seen.stream().map(UUID::toString).toList(), StandardCharsets.UTF_8);
+            SaveFile.write(FILE, String.join("\n", seen.stream().map(UUID::toString).toList()) + "\n");
         } catch (Exception e) {
             Phone.LOG.warn("Couldn't save {}: {}", FILE, e.toString());
         }

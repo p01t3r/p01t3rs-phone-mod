@@ -44,6 +44,9 @@ final class Canvas {
     }
 
     private record Quad(float x0, float y0, float x1, float y1, float u0, float v0, float u1, float v1, float z, int top, int bottom) {
+        boolean clear() {
+            return (top >>> 24) < 255 || (bottom >>> 24) < 255;
+        }
     }
 
     final int w, h;
@@ -101,7 +104,9 @@ final class Canvas {
         PoseStack p = new PoseStack();
         p.last().set(pose.last());
         p.translate(0, 0, -0.2F * depth);
-        return new Canvas(p, out, w, h, hits, rightHits);
+        Canvas c = new Canvas(p, out, w, h, hits, rightHits);
+        c.depth = this.depth + Math.max(1, Math.round(depth * 10));
+        return c;
     }
 
     /** Another canvas drawn shrunk to {@code scale} with its top left at (x, y), a hair in front (an app opening). */
@@ -110,7 +115,9 @@ final class Canvas {
         p.last().set(pose.last());
         p.translate(x, y, -0.005F);
         p.scale(scale, scale, 1);
-        return new Canvas(p, out, w, h);
+        Canvas c = new Canvas(p, out, w, h);
+        c.depth = depth;
+        return c;
     }
 
     /** Another canvas whose (0, 0) is at x, y, turned {@code degrees} clockwise (call flush() when done). */
@@ -119,7 +126,9 @@ final class Canvas {
         p.last().set(pose.last());
         p.translate(x, y, -0.005F);
         p.rotateDegrees(com.mojang.math.Axis.ZP, degrees);
-        return new Canvas(p, out, w, h);
+        Canvas c = new Canvas(p, out, w, h);
+        c.depth = depth;
+        return c;
     }
 
     /** Another canvas on the same screen, drawn {@code dy} lower, limited to its own rows top..bottom. */
@@ -129,6 +138,7 @@ final class Canvas {
         p.translate(0, dy, -0.005F);   // and a hair in front
         Canvas c = new Canvas(p, out, w, h);
         c.outerClip(top, bottom);
+        c.depth = depth;
         return c;
     }
 
@@ -138,6 +148,7 @@ final class Canvas {
         gradient(x0, y0, x1, y1, argb, argb, layer);
     }
 
+    private int depth;   // how far in front of the page this canvas is (an overlay): its see-through parts are drawn later
     private boolean exact;
 
     /** Snap to whole phone pixels, so pixel art and edges stay even (off while {@link #exact} drawing). */
@@ -436,6 +447,29 @@ final class Canvas {
         pose.popPose();
     }
 
+    private static final Identifier ASCII = Identifier.withDefaultNamespace("textures/font/ascii.png");
+
+    /**
+     * Plain characters drawn as pictures from the game's font sheet, in with the buttons they're on instead of as text
+     * (the calculator: single digits sometimes went missing as text). Same look and widths as {@link #text}.
+     */
+    void glyphs(String s, float x, float y, int argb, int scale, int layer) {
+        for (char ch : s.toCharArray()) {
+            if (ch == '\u2212') fill(x, y + 3 * scale, x + 5 * scale, y + 4 * scale, argb, layer);   // minus
+            else if (ch == '\u00d7') {   // times
+                for (int i = 0; i < 5; i++) {
+                    fill(x + i * scale, y + (1 + i) * scale, x + (i + 1) * scale, y + (2 + i) * scale, argb, layer);
+                    if (i != 2) fill(x + (4 - i) * scale, y + (1 + i) * scale, x + (5 - i) * scale, y + (2 + i) * scale, argb, layer);
+                }
+            } else {
+                int cell = ch == '\u00f7' ? 0xF6 : ch;   // where the divide sign is on the sheet
+                float u = cell % 16 / 16F, v = cell / 16 / 16F;
+                image(ASCII, x, y, x + 8 * scale, y + 8 * scale, u, v, u + 1 / 16F, v + 1 / 16F, argb, layer);
+            }
+            x += font.width(String.valueOf(ch)) * scale;
+        }
+    }
+
     /** Fill drawn in front of the text (the text cursor). */
     void overText(float x0, float y0, float x1, float y1, int argb) {
         x0 = snap(x0);
@@ -450,9 +484,27 @@ final class Canvas {
     // ------------------------------------------------------------------ submit
 
     void flush() {
+        // see-through quads go after everything solid and the text (furthest back first): drawn earlier they'd hide what's
+        // behind them instead of tinting it. Overlays' ones after the canvas under them.
+        Map<Identifier, List<Quad>> clear = new LinkedHashMap<>();
+        List<Map.Entry<Identifier, Quad>> found = new ArrayList<>();
+        for (Map.Entry<Identifier, List<Quad>> e : quads.entrySet())
+            for (Quad q : e.getValue()) if (q.clear()) found.add(Map.entry(e.getKey(), q));
+        if (!found.isEmpty()) {
+            for (List<Quad> list : quads.values()) list.removeIf(Quad::clear);
+            found.sort((a, b) -> Float.compare(b.getValue().z, a.getValue().z));
+            for (Map.Entry<Identifier, Quad> e : found) clear.computeIfAbsent(e.getKey(), k -> new ArrayList<>()).add(e.getValue());
+        }
+        submit(quads, 0);
+        submit(clear, 2 + depth);
+        quads.clear();
+    }
+
+    private void submit(Map<Identifier, List<Quad>> quads, int order) {
         for (Map.Entry<Identifier, List<Quad>> e : quads.entrySet()) {
-            List<Quad> list = e.getValue();
-            out.submitCustomGeometry(pose, RenderTypes.text(e.getKey()), (p, buf) -> {
+            List<Quad> list = List.copyOf(e.getValue());
+            if (list.isEmpty()) continue;
+            out.order(order).submitCustomGeometry(pose, RenderTypes.text(e.getKey()), (p, buf) -> {
                 for (Quad q : list) {
                     buf.addVertex(p, q.x0, q.y1, q.z).setColor(q.bottom).setUv(q.u0, q.v1).setLight(LIGHT);
                     buf.addVertex(p, q.x1, q.y1, q.z).setColor(q.bottom).setUv(q.u1, q.v1).setLight(LIGHT);
@@ -461,7 +513,6 @@ final class Canvas {
                 }
             });
         }
-        quads.clear();
     }
 
     static int lerp(int a, int b, float t) {

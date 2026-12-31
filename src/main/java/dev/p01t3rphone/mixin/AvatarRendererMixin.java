@@ -42,13 +42,21 @@ public abstract class AvatarRendererMixin {
         boolean own = entity == mc.player;   // others' hand and orientation aren't known: both hands, upright
         ((PhoneHolder) state).p01t3rphone$setHand(own ? dev.p01t3rphone.PhoneConfig.hand : 1, own && dev.p01t3rphone.Phone.landscape());
         if (!holding) return;
-        // both hands are on the phone (drawn by PhoneLayer): nothing else in them, no item poses
-        state.rightHandItemState.clear();
-        state.leftHandItemState.clear();
-        state.rightHandItemStack = ItemStack.EMPTY;
-        state.leftHandItemStack = ItemStack.EMPTY;
-        state.rightArmPose = HumanoidModel.ArmPose.EMPTY;
-        state.leftArmPose = HumanoidModel.ArmPose.EMPTY;
+        // the phone's hand (drawn by PhoneLayer) holds nothing else; with both hands on it, neither does
+        boolean selfie = ((PhoneHolder) state).p01t3rphone$selfie();
+        int hand = own ? dev.p01t3rphone.PhoneConfig.hand : 1;
+        boolean clearLeft = selfie ? HeldRender.oneHand() == net.minecraft.world.entity.HumanoidArm.LEFT : hand != 2;
+        boolean clearRight = selfie ? !clearLeft : hand != 0;
+        if (clearRight) {
+            state.rightHandItemState.clear();
+            state.rightHandItemStack = ItemStack.EMPTY;
+            state.rightArmPose = HumanoidModel.ArmPose.EMPTY;
+        }
+        if (clearLeft) {
+            state.leftHandItemState.clear();
+            state.leftHandItemStack = ItemStack.EMPTY;
+            state.leftArmPose = HumanoidModel.ArmPose.EMPTY;
+        }
         // body turns with the head (vanilla lets it lag behind), so the arms and phone stay in front of the face
         state.bodyRot += state.yRot;
         state.yRot = 0;

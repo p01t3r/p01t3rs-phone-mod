@@ -4,7 +4,7 @@
 
 A client-side Fabric mod for Minecraft Java 26.3 and 26.4 (one jar for both) that puts a working phone in your hands. Press **0** and hold it like a map, then click around its screen with your mouse. Chat with your Essential friends, call people over Simple Voice Chat, take photos, write notes and more. You never have to leave the game.
 
-This repository holds the source of **version 1.60.5**.
+This repository holds the source of **version 1.64.0**.
 
 ## Features
 
@@ -47,8 +47,9 @@ This repository holds the source of **version 1.60.5**.
 - **Browser:** real websites with tabs, bookmarks and history (needs MCEF Modern).
 - **Maps:** a live map with waypoints from Xaero's or wWaypoints, and Voxy's chunks loaded in the background.
 - **Spotify:** what's playing, with controls and cover art.
-- **Compass, Health, Clock** (timer and stopwatch), **Server** (who's online, ping, playtime, join and leave alerts, switching worlds and servers), **MineFinder** and the **Calculator**.
+- **Compass, Health, Clock** (timer and stopwatch), **Server** (the scoreboard, who's online, ping, playtime, join and leave alerts, switching worlds and servers), **MineFinder** and the **Calculator**.
 - **Games:** Snake, Tetris, Flappy Bird, Pong (3 levels), Crossy Road, CraftMine (a little Minecraft), Chess (against the phone or a friend), Connect 4 and Tic Tac Toe.
+- **Add-ons:** other mods can add their own apps, which show up on the phone by themselves.
 - **Settings:**
   - appearance (light or dark, accent colour, brightness, text size, size in hand)
   - wallpapers, including your own photos (add with +, right-click to remove)

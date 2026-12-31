@@ -62,6 +62,27 @@ public final class VoiceBridge {
         // /msg to us (PINs, join requests) comes through ChatListenerMixin too
     }
 
+    private static java.lang.reflect.Method mouseEvent;
+    private static boolean mouseBroken;
+
+    /**
+     * A mouse button the phone took (with the cursor free): voice chat still hears it, so push to talk on a side
+     * button works with the phone out. It listens at the very start of the game's click handling, which the phone may
+     * have cut short before it got there.
+     */
+    public static void mouse(Object buttonInfo, int action) {
+        if (mouseBroken || !installed()) return;
+        try {
+            Object ev = cls("de.maxhenkel.voicechat.events.InputEvents").getField("MOUSE_KEY").get(null);
+            Object invoker = ((net.fabricmc.fabric.api.event.Event<?>) ev).invoker();
+            if (mouseEvent == null) mouseEvent = cls("de.maxhenkel.voicechat.intercompatibility.ClientCompatibilityManager$MouseEvent")
+                    .getMethod("onMouseEvent", buttonInfo.getClass(), int.class);
+            mouseEvent.invoke(invoker, buttonInfo, action);
+        } catch (Throwable t) {
+            mouseBroken = true;
+        }
+    }
+
     private static Class<?> cls(String name) throws ClassNotFoundException {
         return Class.forName(name, true, VoiceBridge.class.getClassLoader());
     }
@@ -291,6 +312,7 @@ public final class VoiceBridge {
             password = heardPassword;   // the invite came without one: use the password they sent by /msg
             cmd = cmd.trim() + " " + password;
         }
+        if (!JOIN_COMMAND.matcher(cmd).matches()) return;
         conn.sendCommand(cmd);
         rememberPin(parts.length >= 3 ? parts[2] : null, password);
         callee = new Player(null, in.from, null);
@@ -305,7 +327,10 @@ public final class VoiceBridge {
     /** Moves the call along: invite once our group exists, notice when they join or everyone leaves. */
     static void tick() {
         if (!installed()) return;
-        if (incoming != null && Util.getMillis() - incoming.at > 45_000) incoming = null;   // stopped ringing
+        if (incoming != null && Util.getMillis() - incoming.at > 45_000) {   // stopped ringing
+            Banners.keep(PhoneUI.Page.CALLS, null, incoming.from(), "Missed call");
+            incoming = null;
+        }
         ring(Util.getMillis());
         UUID group = myGroup();
         long now = Util.getMillis();
@@ -375,6 +400,8 @@ public final class VoiceBridge {
         }
     }
 
+    /** The only command an invite's button may run when you accept: joining a voice chat group, nothing else a server might put there. */
+    private static final java.util.regex.Pattern JOIN_COMMAND = java.util.regex.Pattern.compile("/?voicechat join \\S.*");
     private static final java.util.regex.Pattern JOIN_TEXT = java.util.regex.Pattern.compile(
             "/?voicechat join [0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?: \\S+)?");
 
@@ -512,7 +539,7 @@ public final class VoiceBridge {
         Platform.P.visit(message, (Style style, String text) -> {   // the [ACCEPT] button's command, wherever it sits in the message
             String cmd = style.getClickEvent() instanceof ClickEvent.RunCommand rc ? rc.command()
                     : style.getClickEvent() instanceof ClickEvent.SuggestCommand sc ? sc.command() : null;
-            if (cmd != null && cmd.contains("voicechat join")) command[0] = cmd;
+            if (cmd != null && JOIN_COMMAND.matcher(cmd).matches()) command[0] = cmd;
         });
         if (command[0] == null) {   // some servers print the join command as text instead
             var j = JOIN_TEXT.matcher(plain);

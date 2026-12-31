@@ -1,0 +1,8 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.p01t3rearth.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": ["LevelRendererMixin", "SelfieWorldMixin", "MinecraftMixin"],
+  "injectors": {"defaultRequire": 1}
+}

@@ -38,15 +38,17 @@ final class PhoneUI {
     /** Settings as currently applied; a slider being dragged only takes effect on release, so the screen doesn't jump under the mouse. */
     static int appliedText = 100, appliedSize = 100;
 
-    enum Page { HOME, LIST, CHAT, SETTINGS, PHOTOS, CALC, NOTES, CALLS, CONTACTS, CAMERA, PAINT, GROUP, SNAKE, TETRIS, FLAPPY, PONG, CROSSY, STORE, MINEFINDER, SPOTIFY, CRAFTMINE, MAPS, COMPASS, HEALTH, SERVER, CLOCK, CHESS, BROWSER, CONNECT4, TICTACTOE }
+    enum Page { HOME, LIST, CHAT, SETTINGS, PHOTOS, CALC, NOTES, CALLS, CONTACTS, CAMERA, PAINT, GROUP, SNAKE, TETRIS, FLAPPY, PONG, CROSSY, STORE, MINEFINDER, SPOTIFY, CRAFTMINE, MAPS, COMPASS, HEALTH, SERVER, CLOCK, CHESS, BROWSER, CONNECT4, TICTACTOE, ADDON }
 
     static final int RED = 0xFFE0333F;
     private static final int MAX_INPUT = 500;
-    private static final float BIG_EMOJI = 24;   // a message of just emojis
+    private static final float BIG_EMOJI = 32;
+    private static final int EMOJI_LINE = 14;   // a bubble line with emojis in it   // a message of just emojis
     private static boolean emojiPicker;          // the emoji grid open above the chat box
     private static float pickerScroll, pickerMax;
 
     static Page page = Page.HOME;
+    static Addons.AddonApp addon;   // the add-on app that Page.ADDON shows
     static long chatId = -1;
     static UUID pendingFriend;                    // chat open with a friend that has no channel yet
     private static String pendingSend;            // first message, sent once the channel exists
@@ -98,6 +100,8 @@ final class PhoneUI {
     // ------------------------------------------------------------------ state
 
     static void tick(boolean visible) {
+        if (visible && !LockScreen.locked && VoiceBridge.incoming == null) Banners.opened(page);
+        EssentialBridge.viewing = visible && page == Page.CHAT && chatId >= 0 && !LockScreen.locked ? chatId : -1;
         if (openWhenReady >= 0) {
             for (Chat c : EssentialBridge.chats) {
                 if (c.id() == openWhenReady) {
@@ -114,8 +118,10 @@ final class PhoneUI {
                 if (c.id() >= 0 && pendingFriend.equals(c.with())) {
                     String text = pendingSend;
                     UUID f = pendingFriend;
+                    String typed = input.get();   // the next message, started while the chat was being made
                     openChat(c);
                     drafts.remove(key(-1, f));
+                    if (!typed.isEmpty()) input.set(typed);
                     if (text != null) EssentialBridge.send(c.id(), text);
                     return;
                 }
@@ -160,8 +166,20 @@ final class PhoneUI {
         return id >= 0 ? "c" + id : "f" + friend;
     }
 
+    static void openAddon(Addons.AddonApp a) {
+        if (!HomeScreen.installed(a.id)) return;
+        if (page == Page.ADDON && addon != a) open(Page.HOME);
+        addon = a;
+        open(Page.ADDON);
+    }
+
     static void open(Page p) {
-        if (page == Page.CHAT) drafts.put(key(chatId, pendingFriend), input.get());
+        if (p == Page.ADDON && addon == null) {   // from a notification
+            for (Addons.AddonApp a : Addons.LIST) if (addon == null && HomeScreen.installed(a.id)) addon = a;
+            if (addon == null) p = Page.HOME;
+        }
+        if (page == Page.ADDON && p != Page.ADDON && addon != null) addon.closed();
+        if (page == Page.CHAT) drafts.put(key(chatId, pendingFriend), editing != null && p != Page.PHOTOS ? "" : input.get());   // an edit isn't a draft
         if (page == Page.NOTES && p != Page.NOTES) NotesApp.close();
         if (page == Page.PAINT && p != Page.PAINT) PaintApp.close();
         if (page == Page.PHOTOS && p != Page.PHOTOS) MarkupEditor.close();
@@ -178,6 +196,7 @@ final class PhoneUI {
             return;
         }
         if (p != Page.CHAT && !fromChatToPhotos) {
+            if (pendingSend != null) drafts.put(key(-1, pendingFriend), pendingSend);   // left before the chat was made: kept as a draft
             chatId = -1;
             pendingFriend = null;
             pendingSend = null;
@@ -202,6 +221,7 @@ final class PhoneUI {
         if (p == Page.MINEFINDER) MineFinder.reset();
         if (p == Page.CALLS) CallsApp.reset();
         if (p == Page.CONTACTS) ContactsApp.reset();
+        if (p == Page.ADDON) addon.opened();
     }
 
     static void openChat(Chat c) {
@@ -215,7 +235,10 @@ final class PhoneUI {
         openedAt = Util.getMillis();
         input.set(drafts.getOrDefault(key(chatId, pendingFriend), ""));
         selected = replyTo = editing = null;
+        String early = chatId >= 0 && !c.group() ? drafts.remove(key(-1, c.with())) : null;   // typed before this chat existed
+        if (early != null && input.get().isEmpty()) input.set(early);
         messages = chatId >= 0 ? EssentialBridge.messages(chatId) : List.of();
+        Images.retryFailed();   // pictures that didn't load last time get another go
         if (chatId >= 0 && messages.size() < 20) EssentialBridge.requestRecent(chatId);
         if (chatId >= 0 && c.lastId() > 0) EssentialBridge.markRead(chatId, c.lastId());   // opening a chat reads it
         focus(input);   // ready to type straight away
@@ -387,6 +410,7 @@ final class PhoneUI {
             case BROWSER -> BrowserApp.draw(c);
             case CONNECT4 -> Connect4App.draw(c);
             case TICTACTOE -> TicTacToeApp.draw(c);
+            case ADDON -> addon.draw(c);
         }
         if (GameKit.isGame(p) && p == page) GameKit.afterDraw(c);   // a game's banner shrinking away
     }
@@ -436,6 +460,7 @@ final class PhoneUI {
         if (LockScreen.locked || page == Page.HOME) return "settings";
         return switch (page) {
             case LIST, CHAT, GROUP -> "chat";
+            case ADDON -> addon.id;
             default -> page.name().toLowerCase(java.util.Locale.ROOT);
         };
     }
@@ -509,8 +534,11 @@ final class PhoneUI {
             ControlCentre.close();
             return;
         }
-        if (page == Page.HOME && !HomeScreen.back()) HomeScreen.firstPage();   // home button: leaves edit mode, or back to the first page
-        else slideAway(page, false);   // the app slides up, uncovering the home screen
+        if (page == Page.HOME) {   // home button on the home screen: closes a folder, leaves edit mode, or back to the first page
+            if (!HomeScreen.back()) HomeScreen.firstPage();
+            return;
+        }
+        slideAway(page, false);   // the app slides up, uncovering the home screen
         open(Page.HOME);
     }
 
@@ -540,6 +568,17 @@ final class PhoneUI {
         if (lines.isEmpty()) lines.add("");
         if (wrapCache.size() > 2000) wrapCache.clear();
         wrapCache.put(k, lines);
+        return lines;
+    }
+
+    /** Lines of a message with emojis in it, worked out once (it's asked for every frame). */
+    private static List<String> wrapEmoji(Canvas c, String text, int width) {
+        String k = "e" + width + "|" + text;
+        List<String> lines = wrapCache.get(k);
+        if (lines == null) {
+            if (wrapCache.size() > 2000) wrapCache.clear();
+            wrapCache.put(k, lines = Emoji.wrap(c, text, width, Emoji.BUBBLE));
+        }
         return lines;
     }
 
@@ -605,7 +644,7 @@ final class PhoneUI {
                 c.text(fit(c, ch.title(), room), 24, y + 2, Theme.txt);
                 boolean empty = ch.preview().isEmpty();
                 String preview = empty ? (ch.id() < 0 ? "Say hi" : "No messages yet") : ch.preview();
-                c.text(fit(c, preview, room), 24, y + 12, ch.unread() > 0 ? Theme.txt : empty ? Theme.fnt : Theme.mut);
+                Emoji.drawFit(c, preview, 24, y + 12, room, ch.unread() > 0 ? Theme.txt : empty ? Theme.fnt : Theme.mut);
                 if (ch.unread() > 0) c.image(Tex.NOTIFICATION, W - 11, y + 7, 8, 8, 4);
                 c.fill(24, y + row - 1, W - 3, y + row, Theme.line, 1);
                 c.hit(0, y, W, y + row, p -> openChat(ch));
@@ -687,8 +726,10 @@ final class PhoneUI {
                 label = People.name(m.sender());
             }
             List<Identifier> big = m.media().isEmpty() ? Emoji.big(m.text()) : null;   // just 1-3 emojis: big, no bubble
-            List<String> lines = m.media().isEmpty() && big == null ? wrap(m.text().isEmpty() ? " " : m.text(), textW) : List.of();
-            float body = big != null ? BIG_EMOJI + 2 : m.media().isEmpty() ? lines.size() * 9 + 5 : picturesHeight(m);
+            boolean emo = big == null && Emoji.has(m.text());   // emojis in the text: taller lines, so they're bigger
+            List<String> lines = !m.media().isEmpty() || big != null ? List.of()
+                    : emo ? wrapEmoji(c, m.text(), textW) : wrap(m.text().isEmpty() ? " " : m.text(), textW);
+            float body = big != null ? BIG_EMOJI + 2 : m.media().isEmpty() ? lines.size() * (emo ? EMOJI_LINE : 9) + 5 : picturesHeight(m);
             String under = m.edited() ? "Edited" : null;
             String quote = m.replyTo() >= 0 ? quoteOf(m.replyTo()) : null;
             float h = body + (label != null ? 10 : 0) + (quote != null ? 10 : 0) + 3 + (under != null ? 11 : 0);
@@ -737,8 +778,10 @@ final class PhoneUI {
                         c.text(l, x + 5, by + 2, primary ? 0xFFFFFFFF : Theme.txt);
                         String id = b.mf.id();
                         boolean chess = b.mf.app().equals("ch");
+                        Addons.AddonApp add = Addons.byId(b.mf.app());
                         c.hit(x, by, x + w, by + 12, p -> {
                             if (chess) ChessOnline.button(id, l);
+                            else if (add != null) add.chatButton(id, l);
                             else MineFinder.button(id, l);
                         });
                         bx = b.m.mine() ? x - 3 : x + w + 3;
@@ -756,9 +799,10 @@ final class PhoneUI {
                 }
                 if (b.quote != null) {   // the message this one replies to
                     String q = fit(c, b.quote, W - 16);
-                    float qx = b.m.mine() ? W - 6 - c.width(q) : 8;
+                    float qw = Emoji.has(b.quote) ? Math.min(W - 16, Emoji.width(c, b.quote)) : c.width(q);
+                    float qx = b.m.mine() ? W - 6 - qw : 8;
                     c.fill(qx - 3, y, qx - 2, y + 8, Theme.accent, 2);
-                    c.text(q, qx, y, Theme.mut);
+                    Emoji.drawFit(c, b.quote, qx, y, W - 16, Theme.mut);   // emojis as pictures
                     y += 10;
                 }
                 if (!b.m.media().isEmpty()) {
@@ -784,9 +828,9 @@ final class PhoneUI {
                 }
                 boolean emojis = Emoji.has(b.m.text());
                 int bw = 0;
-                for (String l : b.lines) bw = Math.max(bw, emojis ? (int) Math.ceil(Emoji.width(c, l)) : c.width(l));
+                for (String l : b.lines) bw = Math.max(bw, emojis ? (int) Math.ceil(Emoji.width(c, l, Emoji.BUBBLE)) : c.width(l));
                 bw += 8;
-                float bh = b.lines.size() * 9 + 5;
+                float bh = b.lines.size() * (emojis ? EMOJI_LINE : 9) + 5;
                 float x0 = b.m.mine() ? W - 4 - bw : 4;
                 int bubble = b.m.mine() ? Theme.bubble : Theme.card;
                 // the bubble texture stretched to fit: corners kept, edges and middle stretched
@@ -794,7 +838,8 @@ final class PhoneUI {
                 if (b.m.equals(selected)) c.outline(x0 - 1, y - 1, x0 + bw + 1, y + bh + 1, Theme.accent, 2);
                 int ink = b.m.mine() ? Theme.onAccent : Theme.txt;
                 List<int[]> links = Links.find(b.m.text());
-                if (emojis) for (int l = 0; l < b.lines.size(); l++) Emoji.draw(c, b.lines.get(l), x0 + 4, y + 3 + l * 9, ink);   // :name: as pictures
+                if (emojis) for (int l = 0; l < b.lines.size(); l++)   // :name: as pictures
+                    Emoji.draw(c, b.lines.get(l), x0 + 4, y + 3 + l * EMOJI_LINE + (EMOJI_LINE - 9) / 2F + 1, ink, Emoji.BUBBLE);
                 else if (links.isEmpty()) for (int l = 0; l < b.lines.size(); l++) c.text(b.lines.get(l), x0 + 4, y + 3 + l * 9, ink);
                 else {   // web links underlined; tap one to open it in Browser
                     int[] starts = Links.starts(b.m.text(), b.lines);
@@ -895,16 +940,16 @@ final class PhoneUI {
         List<String> emojiMatches = emojiTyped != null ? Emoji.suggest(emojiTyped) : List.of();
         if (!emojiMatches.isEmpty()) {
             Canvas o = c.overlay(0.6F);
-            float rh = 13, py1 = inY0 - 2, py0 = py1 - emojiMatches.size() * rh - 2;
+            float rh = 22, py1 = inY0 - 2, py0 = py1 - emojiMatches.size() * rh - 2;   // emojis twice their old size
             o.round(bx0, py0, bx1, py1, 2, Theme.card, 1);
             o.outline(bx0, py0, bx1, py1, Theme.line, 2);
             float ry = py0 + 1;
             for (String n : emojiMatches) {
                 if (hover(bx0, ry, bx1, ry + rh)) o.fill(bx0 + 1, ry, bx1 - 1, ry + rh, Theme.hover, 2);
                 o.exact(true);
-                o.image(Emoji.get(n), bx0 + 3, ry + 2, 9, 9, 3);
+                o.image(Emoji.get(n), bx0 + 3, ry + 2, 18, 18, 3);
                 o.exact(false);
-                o.text(fit(o, ":" + n + ":", bx1 - bx0 - 18), bx0 + 15, ry + 3, Theme.txt);
+                o.text(fit(o, ":" + n + ":", bx1 - bx0 - 27), bx0 + 24, ry + 7, Theme.txt);
                 o.hit(bx0, ry, bx1, ry + rh, p -> {
                     keepFocus = true;
                     Emoji.complete(input, n);
@@ -1011,7 +1056,12 @@ final class PhoneUI {
             @Override
             public void release(float[] p) {
                 if (!fired && lines != null && p != null && !moved) {   // a quick tap on a link opens it
-                    String url = Links.at(m.text(), lines, Links.find(m.text()), x0 + 4, y0 + 3, p[0], p[1]);
+                    List<int[]> found = Links.find(m.text());
+                    String url;
+                    if (Emoji.has(m.text())) {   // emojis move the words about: a tap anywhere on it opens its (first) link
+                        url = found.isEmpty() ? null : m.text().substring(found.get(0)[0], found.get(0)[1]);
+                        if (url != null && url.regionMatches(true, 0, "www.", 0, 4)) url = "https://" + url;
+                    } else url = Links.at(m.text(), lines, found, x0 + 4, y0 + 3, p[0], p[1]);
                     if (url != null) {
                         BrowserApp.openLink(url);
                         return;
@@ -1199,7 +1249,7 @@ final class PhoneUI {
         switch (page) {
             case LIST -> listScroll -= (float) amount * 11;
             case CHAT -> {
-                if (emojiPicker && my >= pickerTop && my <= pickerBottom) pickerScroll = Math.max(0, Math.min(pickerMax, pickerScroll - (float) amount * 13));
+                if (emojiPicker && my >= pickerTop && my <= pickerBottom) pickerScroll = Math.max(0, Math.min(pickerMax, pickerScroll - (float) amount * 22));
                 else chatScroll += (float) amount * 11;
             }
             case SETTINGS -> SettingsApp.scroll(amount);
@@ -1218,6 +1268,7 @@ final class PhoneUI {
             case CLOCK -> ClockApp.scroll(amount);
             case PAINT -> PaintApp.scroll(amount);
             case BROWSER -> BrowserApp.scroll(amount);
+            case ADDON -> addon.scroll(amount);
             default -> {
             }
         }
@@ -1274,7 +1325,7 @@ final class PhoneUI {
     /** The emoji picker above the chat box: recent ones first, then all of them; tap one to put it in. */
     private static void emojiPicker(Canvas c0, float x0, float x1, float inY0) {
         Canvas c = c0.overlay(0.6F);
-        float cell = 13, pad = 3;
+        float cell = 22, pad = 3;   // emojis twice their old size
         int cols = Math.max(1, (int) ((x1 - x0 - 2 * pad) / cell));
         List<String> recent = Emoji.recent();
         List<String> names = new ArrayList<>(Emoji.all().keySet());
@@ -1305,7 +1356,7 @@ final class PhoneUI {
                     hovered = n;
                 }
                 c.exact(true);
-                c.image(Emoji.get(n), ex + 2, ey + 2, 9, 9, 3);
+                c.image(Emoji.get(n), ex + 2, ey + 2, 18, 18, 3);
                 c.exact(false);
                 if (ey + cell > py0 && ey < py1) c.hit(ex, Math.max(ey, py0), ex + cell, Math.min(ey + cell, py1), p -> {
                     keepFocus = true;
@@ -1328,11 +1379,13 @@ final class PhoneUI {
     private static float pickerTop = -1, pickerBottom = -1;
 
     /** Essential's server didn't take a message: say why, and put it back in the box to fix. */
-    static void sendFailed(String text, String why) {
+    static void sendFailed(long channel, String text, String why) {
         if (MineFinder.parse(text) != null) return;   // the apps' own behind-the-scenes messages
         boolean link = !Links.find(text).isEmpty();
         toast(why != null ? "Not sent: " + why : link ? "Not sent: Essential blocks links" : "Message not sent");
-        if (page == Page.CHAT && input.get().isEmpty()) input.set(text);
+        if (page == Page.CHAT && chatId == channel) {
+            if (input.get().isEmpty()) input.set(text);
+        } else if (drafts.getOrDefault(key(channel, null), "").isEmpty()) drafts.put(key(channel, null), text);   // you've left that chat: waiting in its box
     }
 
     /** Leaving the world: drop anything tied to it. */
@@ -1340,6 +1393,9 @@ final class PhoneUI {
         setFocus(false);
         active = null;
         saveIfChanged();
+        ControlCentre.close();
+        EssentialBridge.viewing = -1;
+        replyTo = editing = selected = null;
         NotesApp.close();
         PaintApp.close();
         VoiceBridge.reset();

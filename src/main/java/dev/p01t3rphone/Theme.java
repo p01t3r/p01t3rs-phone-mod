@@ -172,6 +172,11 @@ public final class Theme {
         c.image(t.id(), x0, y0, x0 + w, y0 + h, uv[0], uv[1], uv[2], uv[3], tint, layer);
     }
 
+    /** The part of the wallpaper picture that's on the screen (u0, v0, u1, v1). */
+    static float[] wallpaperUV(Images.Tex t, float w, float h) {
+        return cropUV(t, w, h, crop(PhoneConfig.wallpaperFile));
+    }
+
     /** Fills the screen with the wallpaper; {@code dim} darkens it (behind a call). */
     static void paintWallpaper(Canvas c, float w, float h, boolean dim) {
         Wallpaper wp = wallpaper();

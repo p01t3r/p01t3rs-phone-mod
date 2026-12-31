@@ -1,7 +1,6 @@
 package dev.p01t3rphone;
 
 import java.io.Reader;
-import java.io.Writer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Properties;
@@ -61,6 +60,10 @@ public final class PhoneConfig {
     public static boolean iconNametag = true, iconChat = true, iconTab = true;
     /** Server app: names to ping you about when they join, comma separated. */
     public static String joinAlerts = "";
+    /** App Store: shows the dev password was given (see DevLock). */
+    public static String devKey = "";
+    /** Server app: the game's scoreboard at the side of the screen (off: only on the phone). */
+    public static boolean sidebar = true;
     /** Paint: your own colours used lately, newest first (RRGGBB, comma separated). */
     public static String paintRecent = "";
     /** Home screen app order, comma separated ids. */
@@ -116,6 +119,8 @@ public final class PhoneConfig {
             if (snakeBest > bests.getOrDefault("snake", 0)) bests.put("snake", snakeBest);
             installedApps = p.getProperty("installedApps", HomeScreen.DEFAULT_INSTALLED);
             joinAlerts = p.getProperty("joinAlerts", "");
+            devKey = p.getProperty("devKey", "");
+            sidebar = Boolean.parseBoolean(p.getProperty("sidebar", "true"));
             paintRecent = p.getProperty("paintRecent", "");
             iconNametag = Boolean.parseBoolean(p.getProperty("iconNametag", "true"));
             iconChat = Boolean.parseBoolean(p.getProperty("iconChat", "true"));
@@ -157,6 +162,8 @@ public final class PhoneConfig {
         for (var e : bests.entrySet()) p.setProperty("best." + e.getKey(), String.valueOf(e.getValue()));
         p.setProperty("installedApps", installedApps);
         p.setProperty("joinAlerts", joinAlerts);
+        p.setProperty("devKey", devKey);
+        p.setProperty("sidebar", String.valueOf(sidebar));
         p.setProperty("paintRecent", paintRecent);
         p.setProperty("steadyHold", String.valueOf(steadyHold));
         p.setProperty("lookToggleOn", String.valueOf(lookToggle));
@@ -166,8 +173,10 @@ public final class PhoneConfig {
         p.setProperty("iconTab", String.valueOf(iconTab));
         p.setProperty("textSize", String.valueOf(textScale));
         p.setProperty("appOrder", appOrder);
-        try (Writer w = Files.newBufferedWriter(file())) {
+        try {
+            java.io.StringWriter w = new java.io.StringWriter();
             p.store(w, "p01t3r's Phone");
+            SaveFile.write(file(), w.toString());
         } catch (Exception e) {
             Phone.LOG.warn("Couldn't save phone settings", e);
         }

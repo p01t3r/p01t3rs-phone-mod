@@ -32,6 +32,8 @@ final class Images {
     static final int THUMB = 192, CHAT = 384, VIEW = 1024, ZOOMED = 2048;
     /** Total pixels kept as textures (about 128 MB); least recently used pictures are freed past this. */
     private static final long PIXEL_BUDGET = 32_000_000L;
+    private static final int MAX_BYTES = 64 << 20;            // 64 MB file
+    private static final long MAX_PIXELS = 70_000_000L;       // 8K screenshots (33 million) and big phone photos fit
     private static final ExecutorService LOADER = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "p01t3rphone images");
         t.setDaemon(true);
@@ -90,10 +92,29 @@ final class Images {
         return failed.contains(key);
     }
 
+    /** Reads a picture, or refuses one so big it could use up the game's memory (anyone can send you one). */
+    static BufferedImage decode(InputStream in) throws java.io.IOException {
+        byte[] data = in.readNBytes(MAX_BYTES + 1);
+        if (data.length > MAX_BYTES) throw new java.io.IOException("picture file too big");
+        try (var stream = ImageIO.createImageInputStream(new java.io.ByteArrayInputStream(data))) {
+            var readers = ImageIO.getImageReaders(stream);
+            if (!readers.hasNext()) return null;
+            var reader = readers.next();
+            try {
+                reader.setInput(stream, true, true);
+                long pixels = (long) reader.getWidth(0) * reader.getHeight(0);   // from its first few bytes, before unpacking it
+                if (pixels > MAX_PIXELS) throw new java.io.IOException("picture too big: " + reader.getWidth(0) + " x " + reader.getHeight(0));
+                return reader.read(0);
+            } finally {
+                reader.dispose();
+            }
+        }
+    }
+
     static Tex file(Path path, int maxSize) {
         return get("f" + maxSize + ":" + path, () -> {
             try (InputStream in = Files.newInputStream(path)) {
-                return ImageIO.read(in);
+                return decode(in);
             }
         }, maxSize);
     }
@@ -107,7 +128,7 @@ final class Images {
                     HttpResponse.BodyHandlers.ofInputStream());
             try (InputStream in = r.body()) {
                 if (r.statusCode() / 100 != 2) throw new IllegalStateException("HTTP " + r.statusCode() + " for " + url);
-                BufferedImage img = ImageIO.read(in);
+                BufferedImage img = decode(in);
                 if (img == null) throw new IllegalStateException("unreadable image format from " + url);
                 return img;
             }
@@ -128,7 +149,7 @@ final class Images {
                 BufferedImage img;
                 try (InputStream in = r.body()) {
                     if (r.statusCode() / 100 != 2) throw new IllegalStateException("HTTP " + r.statusCode());
-                    img = ImageIO.read(in);
+                    img = decode(in);
                 }
                 if (img == null) throw new IllegalStateException("unreadable image");
                 Path dir = Minecraft.getInstance().gameDirectory.toPath().resolve("screenshots");
@@ -137,7 +158,7 @@ final class Images {
                 out = dir.resolve(stamp + "_chat.png");
                 for (int i = 2; Files.exists(out); i++) out = dir.resolve(stamp + "_chat_" + i + ".png");
                 ImageIO.write(img, "png", out.toFile());
-            } catch (Exception e) {
+            } catch (Throwable e) {   // out of memory too
                 Phone.LOG.warn("Couldn't save chat picture {}: {}", mediaId, e.toString());
                 out = null;
             }
@@ -167,7 +188,11 @@ final class Images {
                         n++;
                     }
                 }
-                out.setPixel(x, y, (int) (a / n) << 24 | (int) (r / n) << 16 | (int) (g / n) << 8 | (int) (bl / n));
+                int ar = (int) (r / n), ag = (int) (g / n), ab = (int) (bl / n);
+                // the game's shadow colour for white text (3F3F3F): resource packs that restyle shadows recolour it
+                // in the text shader, which draws the phone too, and turned that shade white in photos
+                if (Math.min(ar, Math.min(ag, ab)) >= 62 && Math.max(ar, Math.max(ag, ab)) <= 64) ar = ag = ab = ar + ag + ab < 189 ? 61 : 65;
+                out.setPixel(x, y, (int) (a / n) << 24 | ar << 16 | ag << 8 | ab);
             }
         }
         return out;

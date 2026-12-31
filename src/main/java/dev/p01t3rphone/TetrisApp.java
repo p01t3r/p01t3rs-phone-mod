@@ -447,8 +447,9 @@ final class TetrisApp {
         side.draw(c, sx, at[1] + 10, Math.min(W - sx - 4, 4 * CELL * at[2] * 0.6F), 9 * CELL * at[2] * 0.6F, 2);
         c.text("Hold", sx, at[1] + 10 + 5 * CELL * at[2] * 0.6F - 9, Theme.mut);
         String ln = "Lines " + lines;
-        c.text(ln, sx, at[1] + sh - 20, Theme.mut);
-        c.text("Lv " + (level + 1), sx, at[1] + sh - 10, Theme.mut);
+        float info = land ? Math.min(at[1] + sh, H - 20) : at[1] + sh;   // sideways: above the buttons
+        c.text(ln, sx, info - 20, Theme.mut);
+        c.text("Lv " + (level + 1), sx, info - 10, Theme.mut);
         fx.drawText(c, at);
         if (state == State.READY || state == State.OVER && overT > 1.1F)
             GameKit.overlay(c, at[0], at[1], sw, sh, state == State.READY ? "Tap to play" : "Game over", state == State.READY ? "Space to drop" : "Score " + score);

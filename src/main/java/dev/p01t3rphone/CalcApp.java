@@ -10,6 +10,7 @@ final class CalcApp {
     private static BigDecimal acc;        // left side of the pending operation
     private static char op;               // pending operator, 0 for none
     private static boolean fresh = true;  // next digit starts a new number
+    private static boolean entered;       // % or +/- made the shown number the next one to use
     private static boolean error;
 
     private static final String[][] KEYS = {
@@ -52,6 +53,8 @@ final class CalcApp {
 
     static void press(String k) {
         if (error && !k.equals("C")) return;
+        boolean had = entered;
+        entered = false;
         switch (k) {
             case "C" -> {
                 display = "0";
@@ -62,10 +65,13 @@ final class CalcApp {
             }
             case "+/-" -> {
                 if (!display.equals("0")) display = display.startsWith("-") ? display.substring(1) : "-" + display;
+                entered = fresh;
             }
             case "%" -> {
-                display = format(value().divide(BigDecimal.valueOf(100), MathContext.DECIMAL64));
-                fresh = true;
+                BigDecimal part = value().divide(BigDecimal.valueOf(100), MathContext.DECIMAL64);
+                if (acc != null && (op == '+' || op == '-')) part = acc.multiply(part);   // 50 + 10% is 10% of 50 more
+                display = format(part);
+                fresh = entered = true;
             }
             case "." -> {
                 if (fresh) {
@@ -76,14 +82,14 @@ final class CalcApp {
                 }
             }
             case "+", "-", "x", "/" -> {
-                calculate();
+                calculate(had);
                 if (error) return;
                 acc = value();
                 op = k.charAt(0);
                 fresh = true;
             }
             case "=" -> {
-                calculate();
+                calculate(had);
                 op = 0;
                 acc = null;
                 fresh = true;
@@ -99,8 +105,8 @@ final class CalcApp {
         }
     }
 
-    private static void calculate() {
-        if (op == 0 || acc == null || fresh) return;
+    private static void calculate(boolean had) {
+        if (op == 0 || acc == null || fresh && !had) return;
         try {
             display = format(apply(acc, op, value()));
         } catch (ArithmeticException e) {
@@ -125,10 +131,10 @@ final class CalcApp {
         int scale = c.width(d) * 2 <= W - 10 ? 2 : 1;
         if (c.width(d) * scale > W - 10) d = PhoneUI.fit(c, d, W - 10);
         float dy = gy - 6 - 8 * scale;
-        c.text(net.minecraft.network.chat.Component.literal(d).getVisualOrderText(), W - 5 - c.width(d) * scale, dy, 0xFFFFFFFF, scale);
+        c.glyphs(d, W - 5 - c.width(d) * scale, dy, 0xFFFFFFFF, scale, 3);
         if (op != 0 && acc != null) {
             String pending = PhoneUI.fit(c, format(acc) + " " + op, W - 10);
-            c.text(pending, W - 5 - c.width(pending), dy - 11, 0xFF8C8C94);
+            c.glyphs(pending, W - 5 - c.width(pending), dy - 11, 0xFF8C8C94, 1, 3);
         }
 
         for (int r = 0; r < 5; r++) {
@@ -151,7 +157,7 @@ final class CalcApp {
                     c.fill(x0 + 1, y0 + 1, x1 - 1, y0 + bh - 1, face, 2);
                 }
                 String label = k.equals("/") ? "÷" : k.equals("x") ? "×" : k.equals("-") ? "−" : k;
-                c.text(label, Math.round(x0 + (x1 - x0 - c.width(label)) / 2F), Math.round(y0 + (bh - 8) / 2F), fg);
+                c.glyphs(label, Math.round(x0 + (x1 - x0 - c.width(label)) / 2F), Math.round(y0 + (bh - 8) / 2F), fg, 1, 3);
                 c.hit(x0, y0, x1, y0 + bh, p -> press(k));
             }
         }

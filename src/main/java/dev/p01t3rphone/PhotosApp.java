@@ -44,6 +44,7 @@ final class PhotosApp {
         remoteId = null;
         index = -1;
         scroll = 0;
+        Images.retryFailed();   // one caught half-written gets another go
         scan();
     }
 
@@ -63,6 +64,7 @@ final class PhotosApp {
     static void viewNewest() {
         open(-1);
         fromCamera = true;
+        scanNow();   // the one just taken
         if (files.isEmpty()) return;
         index = 0;
         resetZoom();
@@ -115,11 +117,16 @@ final class PhotosApp {
         if (scanning) return;
         scanning = true;
         Util.ioPool().execute(() -> {
-            try {
-                files = listAll();
-            } finally {
+            List<Path> found = listAll();
+            Minecraft.getInstance().execute(() -> {
                 scanning = false;
-            }
+                if (sub != Sub.GRID && remoteId == null && index >= 0 && index < files.size()) {   // looking at one: stay on it if newer ones came in before it
+                    int at = found.indexOf(files.get(index));
+                    if (at < 0) return;
+                    index = at;
+                }
+                files = found;
+            });
         });
     }
 

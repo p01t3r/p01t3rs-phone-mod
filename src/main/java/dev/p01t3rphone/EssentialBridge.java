@@ -28,8 +28,8 @@ public final class EssentialBridge {
     public record Chat(long id, boolean group, String title, List<UUID> members, UUID face, UUID with, int unread, String preview, long lastId) {
     }
 
-    /** One message. {@code media} holds the ids of any pictures in it. */
-    public record Msg(long id, UUID sender, String text, boolean mine, List<String> media, long replyTo, boolean edited, boolean plain) {
+    /** One message. {@code media} holds the ids of any pictures in it; {@code at} is when Essential got it (ms, by its own clock). */
+    public record Msg(long id, UUID sender, String text, boolean mine, List<String> media, long replyTo, boolean edited, boolean plain, long at) {
     }
 
     private static Object chatManager, connectionManager;
@@ -40,6 +40,8 @@ public final class EssentialBridge {
     public static Status status = Status.MISSING;
     public static List<Chat> chats = List.of();
     public static int unreadTotal;
+    /** The chat open on the phone's screen right now (-1: none): what arrives in it is read straight away. */
+    static volatile long viewing = -1;
     /** Chats you've opened, read up to which message: shown as read straight away, even before Essential catches up. */
     private static final Map<Long, Long> readHere = new java.util.concurrent.ConcurrentHashMap<>();
     public static UUID me;
@@ -207,6 +209,7 @@ public final class EssentialBridge {
                     String raw = text(last), text = MineFinder.clean(raw);
                     Object sender = call(last, "getSender");
                     if (me != null && me.equals(sender)) n = 0;   // you wrote the newest message: nothing unread (Essential can lag)
+                    if (id == viewing && lastId > readHere.getOrDefault(id, -1L)) markRead(id, lastId);   // on screen: read, no pop-up
                     Long r = readHere.get(id);
                     if (r != null && lastId <= r) n = 0;   // opened on the phone: read
                     else if (lastId > 0) Banners.newMessage(id, lastId, sender instanceof UUID s ? s : null, group, raw, n);
@@ -674,7 +677,7 @@ public final class EssentialBridge {
                 boolean edited = safe(() -> call(m, "getLastEditTime")) != null;
                 Object content = safe(() -> call(m, "getContent"));
                 boolean plain = content != null && "PLAIN".equals(String.valueOf(safe(() -> call(content, "getType"))));
-                out.add(new Msg(id, sender, text(m), sender != null && sender.equals(me), mediaIds(m), reply, edited, plain));
+                out.add(new Msg(id, sender, text(m), sender != null && sender.equals(me), mediaIds(m), reply, edited, plain, num(safe(() -> call(m, "getCreatedAt")), 0)));
             }
             out.sort(Comparator.comparingLong(Msg::id));
             return out;
@@ -691,7 +694,7 @@ public final class EssentialBridge {
         Object chat = chatManager;
         if (chat == null) return false;
         try {
-            call(chat, "sendMessage", channelId, text, (Long) replyTo, sent(text));
+            call(chat, "sendMessage", channelId, text, (Long) replyTo, sent(channelId, text));
             return true;
         } catch (Throwable t) {
             logOnce("Couldn't send a reply through Essential", t);
@@ -729,7 +732,7 @@ public final class EssentialBridge {
         Object chat = chatManager;
         if (chat == null) return false;
         try {
-            call(chat, "sendMessage", channelId, text, (Long) null, sent(text));
+            call(chat, "sendMessage", channelId, text, (Long) null, sent(channelId, text));
             return true;
         } catch (Throwable t) {
             logOnce("Couldn't send through Essential", t);
@@ -738,13 +741,13 @@ public final class EssentialBridge {
     }
 
     /** Essential's answer to a sent message: if its server turned it down, say so (it would just vanish). */
-    private static java.util.function.Consumer<Object> sent(String text) {
+    private static java.util.function.Consumer<Object> sent(long channelId, String text) {
         return answer -> {
             Object packet = answer instanceof java.util.Optional<?> o ? o.orElse(null) : answer;
             if (packet != null && !packet.getClass().getSimpleName().equals("ResponseActionPacket")) return;   // the message itself: sent
             if (packet != null && Boolean.TRUE.equals(safe(() -> call(packet, "isSuccessful")))) return;
             Object why = packet == null ? null : safe(() -> call(packet, "getErrorMessage"));
-            Minecraft.getInstance().execute(() -> PhoneUI.sendFailed(text, why instanceof String s && !s.isBlank() ? s : null));
+            Minecraft.getInstance().execute(() -> PhoneUI.sendFailed(channelId, text, why instanceof String s && !s.isBlank() ? s : null));
         };
     }
 

@@ -44,6 +44,10 @@ final class NotesApp {
                 }
             } catch (Exception e) {
                 Phone.LOG.warn("Couldn't read phone notes: {}", e.toString());
+                try {   // never saved over: kept beside it to get the notes back from
+                    Files.copy(file(), file().resolveSibling("p01t3rphone_notes_damaged_" + System.currentTimeMillis() + ".json"));
+                } catch (Exception ignored) {
+                }
             }
         }
         return notes;
@@ -51,7 +55,10 @@ final class NotesApp {
 
     private static void save() {
         try {
-            Files.writeString(file(), GSON.toJson(notes()));
+            String json = GSON.toJson(notes());
+            Path tmp = file().resolveSibling("p01t3rphone_notes.json.tmp");   // written whole, then swapped in: a crash can't leave half a file
+            Files.writeString(tmp, json);
+            Files.move(tmp, file(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         } catch (Exception e) {
             Phone.LOG.warn("Couldn't save phone notes: {}", e.toString());
         }

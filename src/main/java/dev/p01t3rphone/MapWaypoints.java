@@ -242,7 +242,7 @@ final class MapWaypoints {
             Files.createDirectories(f.getParent());
             List<String> lines = new ArrayList<>();
             for (Pin p : pins) lines.add(p.name.replace("\t", " ") + "\t" + p.x + "\t" + p.y + "\t" + p.z + "\t" + Integer.toHexString(p.color));
-            Files.write(f, lines, StandardCharsets.UTF_8);
+            SaveFile.write(f, lines.isEmpty() ? "" : String.join("\n", lines) + "\n");
         } catch (Exception e) {
             Phone.LOG.warn("Maps: couldn't save waypoints: {}", e.toString());
         }

@@ -1,0 +1,13 @@
+Fire|e8552b|Water,Ground|Nether,Fire,Grass
+Water|3b82dc|Grass|Fire,Water
+Ice|56b8dc|Fire,Metal|Water,Ice
+Grass|55a532|Fire,Ice,Flying,Undead|Water,Grass
+Ground|a8713c|Ice,Grass,Flying|Metal
+Flying|8493dd|Ice|Ground
+Metal|77838f|Fire,Ground|Grass,Flying,Metal
+Magic|b653d6|Metal|Magic
+Undead|6f7a56|Magic,Sculk|Undead
+Sculk|0f6674|Ender,Magic|Sculk
+Ender|5a2f8a|Undead,Nether,Overworld|Ender
+Nether|9c2626|Water,Ender,Overworld|Fire
+Overworld|2f9a6b|Sculk,Ender,Nether|Undead

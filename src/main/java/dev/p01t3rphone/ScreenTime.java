@@ -14,8 +14,8 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.util.Util;
 
 /**
- * Screen time: how long the phone is out, in real-world time, per day. For each day it keeps the total, each
- * real-world hour (0-23) and each app. The last 30 days are kept in config/p01t3rphone_screentime.json.
+ * Screen time: how long the phone is out, in real-world time, per day (a new day starts at 00:00 UTC, like everything
+ * daily on the phone). For each day it keeps the total, each hour (0-23, UTC) and each app. The last 30 days are kept in config/p01t3rphone_screentime.json.
  */
 final class ScreenTime {
     static final class Day {
@@ -73,7 +73,7 @@ final class ScreenTime {
                 if (day.apps != null) day.apps.forEach((k, v) -> fresh.apps.merge(k, v, Long::sum));
                 if (fresh.since == null) fresh.since = e.getKey();
             }
-            if (fresh.since == null) fresh.since = LocalDate.now().toString();
+            if (fresh.since == null) fresh.since = LocalDate.now(java.time.ZoneOffset.UTC).toString();
             d.put(ALL, fresh);
             dirty = true;
             all = fresh;
@@ -114,6 +114,7 @@ final class ScreenTime {
             case BROWSER -> "Browser";
             case CONNECT4 -> "Connect 4";
             case TICTACTOE -> "Tic Tac Toe";
+            case ADDON -> PhoneUI.addon.name;
         };
     }
 
@@ -123,7 +124,7 @@ final class ScreenTime {
         long d = lastAt == 0 ? 0 : Math.min(2000, Math.max(0, now - lastAt));   // gaps (pauses, lag) don't count past 2 s
         lastAt = now;
         if (out && d > 0) {
-            LocalDateTime t = LocalDateTime.now();
+            LocalDateTime t = LocalDateTime.now(java.time.ZoneOffset.UTC);
             Day day = days().computeIfAbsent(t.toLocalDate().toString(), k -> new Day());
             if (day.hours == null || day.hours.length != 24) day.hours = new long[24];
             if (day.apps == null) day.apps = new LinkedHashMap<>();
@@ -147,7 +148,7 @@ final class ScreenTime {
         Path f = file();
         Util.ioPool().execute(() -> {
             try {
-                Files.writeString(f, json);
+                SaveFile.write(f, json);
             } catch (Exception e) {
                 Phone.LOG.warn("Couldn't save screen time: {}", e.toString());
             }

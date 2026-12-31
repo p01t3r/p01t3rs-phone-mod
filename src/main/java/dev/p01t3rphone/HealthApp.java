@@ -68,7 +68,7 @@ final class HealthApp {
 
     private static void save() {
         try {
-            Files.writeString(file(), GSON.toJson(worlds()));
+            SaveFile.write(file(), GSON.toJson(worlds()));
         } catch (Exception e) {
             Phone.LOG.warn("Couldn't save phone health: {}", e.toString());
         }
@@ -112,7 +112,7 @@ final class HealthApp {
         String w = place.contains("/") ? place.substring(0, place.indexOf('/')) : place;
         if (!w.equals(world)) world = w;
         World rec = worlds().computeIfAbsent(world, k -> new World());
-        String today = LocalDate.now().toString();
+        String today = LocalDate.now(java.time.ZoneOffset.UTC).toString();
         if (!today.equals(rec.date) || rec.base == null || rec.base.length != 4) {
             rec.date = today;
             rec.base = totals.clone();
@@ -187,7 +187,7 @@ final class HealthApp {
         World rec = worlds().get(world);
         c.text(PhoneUI.fit(c, NAMES[pick] + " this week", W - 8), 4, top, Theme.mut);
         top += 12;
-        LocalDate d0 = LocalDate.now().minusDays(6);
+        LocalDate d0 = LocalDate.now(java.time.ZoneOffset.UTC).minusDays(6);
         long max = 1;
         long[] week = new long[7];
         for (int i = 0; i < 7; i++) {

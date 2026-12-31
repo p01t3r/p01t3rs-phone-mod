@@ -126,7 +126,7 @@ final class TicTacToeApp {
         for (int i = 0; i < 9; i++) if (board[i] == 0) free.add(i);
         if (free.isEmpty()) return;
         int level = BoardGames.level(GAME);
-        double randomChance = level == 0 ? 0.6 : level == 1 ? 0.2 : 0;
+        double randomChance = level == 0 ? 0.6 : level == 1 ? 0.35 : 0;
         int pick;
         if (ThreadLocalRandom.current().nextDouble() < randomChance) pick = free.get(ThreadLocalRandom.current().nextInt(free.size()));
         else pick = best();

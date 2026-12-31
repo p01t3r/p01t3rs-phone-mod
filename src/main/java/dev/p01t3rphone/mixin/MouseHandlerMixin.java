@@ -20,7 +20,10 @@ public abstract class MouseHandlerMixin {
 
     @Inject(method = "onButton", at = @At("HEAD"), cancellable = true)
     private void p01t3rphone$click(long handle, MouseButtonInfo info, int action, CallbackInfo ci) {
-        if (handle != 0L && handle == minecraft.getWindow().handle() && Phone.onMouseButton(info.button(), action == 1)) ci.cancel();
+        if (handle != 0L && handle == minecraft.getWindow().handle() && Phone.onMouseButton(info.button(), action == 1)) {
+            dev.p01t3rphone.VoiceBridge.mouse(info, action);   // push to talk still hears it
+            ci.cancel();
+        }
     }
 
     @Shadow

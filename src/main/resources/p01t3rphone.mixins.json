@@ -11,13 +11,13 @@
     "ChatComponentMixin",
     "HudAccessor",
     "HudShotMixin",
+    "ScoreboardMixin",
     "ArmItemInvoker",
     "CameraMixin",
     "PipAccessor",
     "GuiRendererMixin",
     "PlayerTabOverlayMixin",
     "GameRendererInvoker",
-    "CameraFovMixin",
-    "EssentialNotifyMixin"],
+    "CameraFovMixin"],
   "injectors": {"defaultRequire": 1}
 }

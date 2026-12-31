@@ -39,7 +39,7 @@ final class MineFinder {
     private static final Pattern TAG = Pattern.compile("⟦mf:([a-z]+):([^⟧]*)⟧");   // the old way (before 1.54)
     // system messages: "{minefinder} answered: " then the code written in Braille, which has no letters for Essential's
     // word filter to star out (it starred whole codes before), and reads plainly as the phone's own message
-    private static final Pattern SYS = Pattern.compile("\\{(minefinder|chess)\\}([^\u2800-\u28FF]*)([\u2800-\u28FF]+)");
+    private static final Pattern SYS = Pattern.compile("\\{(minefinder|chess|earth)\\}([^\u2800-\u28FF]*)([\u2800-\u28FF]+)");
 
     /** A system message: {@code {app} label: code}. */
     static String sys(String app, String label, String payload) {
@@ -56,6 +56,7 @@ final class MineFinder {
         return new Tag(k[0], a[0], a, label, "mf");
     }
     private static final long DAY = 24 * 3600;
+    private static final int KEEP = 40;   // comparisons kept
     private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("p01t3rphone_minefinder.properties");
 
     /** {@code app}: "mf" for MineFinder, "ch" for chess with a friend (see ChessOnline). */
@@ -122,6 +123,7 @@ final class MineFinder {
                 for (char ch : s.group(3).toCharArray()) payload.append((char) (ch - 0x2800));
                 String label = s.group(2).trim();
                 if (label.endsWith(":")) label = label.substring(0, label.length() - 1).trim();
+                if (Addons.byId(s.group(1)) != null) return Addons.tag(s.group(1), payload.toString(), label);
                 return s.group(1).equals("chess") ? ChessOnline.fromPayload(payload.toString(), label) : fromPayload(payload.toString(), label);
             }
         }
@@ -140,6 +142,7 @@ final class MineFinder {
         Tag t = parse(text);
         if (t == null) return text;
         if (t.app.equals("ch")) return ChessOnline.clean(t);
+        if (Addons.byId(t.app) != null) return Addons.byId(t.app).chatText(t.kind);
         return switch (t.kind) {
             case "req" -> "wants to see how similar you are (MineFinder)";
             case "acc" -> "Accepted MineFinder";
@@ -153,6 +156,7 @@ final class MineFinder {
     static String statusLine(Msg m, Tag t) {
         if (t.app.equals("ch")) return ChessOnline.statusLine(m, t);
         String who = m.mine() ? "You" : People.name(m.sender());
+        if (Addons.byId(t.app) != null) return Addons.byId(t.app).chatStatus(t.kind, who);
         return switch (t.kind) {
             case "req" -> null;
             case "acc" -> who + " accepted · MineFinder";
@@ -166,6 +170,7 @@ final class MineFinder {
     static String requestText(Msg m) {
         Tag t = parse(m.text());
         if (t != null && t.app.equals("ch")) return ChessOnline.requestText(m);
+        if (t != null && Addons.byId(t.app) != null) return m.mine() ? "You asked to trade" : People.name(m.sender()) + " " + Addons.byId(t.app).chatText(t.kind);
         return m.mine() ? "You asked to see how similar you are · MineFinder"
                 : People.name(m.sender()) + " wants to see how similar you are · MineFinder";
     }
@@ -173,6 +178,7 @@ final class MineFinder {
     /** The button under a request bubble: Accept/Decline, Open, or none. */
     static String[] requestButtons(Tag t) {
         if (t.app.equals("ch")) return ChessOnline.requestButtons(t);
+        if (Addons.byId(t.app) != null) return Addons.byId(t.app).chatButtons(t.id);
         Session s = sessions.get(t.id);
         if (s == null) return null;
         if (s.declined || s.expired()) return null;
@@ -200,7 +206,7 @@ final class MineFinder {
                 return;
             }
         Session s = new Session();
-        s.id = Long.toString(Math.abs(RNG.nextLong()), 36).substring(0, 8);
+        s.id = Long.toString(2_821_109_907_456L + RNG.nextLong(80_000_000_000_000L), 36);   // 9 letters and digits
         s.other = friend;
         s.mine = true;
         s.time = now();
@@ -346,6 +352,7 @@ final class MineFinder {
                 s.time = 0;
             }
             s.time = Math.min(s.time, now());
+            if (sessions.size() >= KEEP && s.time < oldest().time) return;   // an old one from the chat's history, already dropped
             if (!fromMe && !s.expired()) announce(s);
             else s.announced = true;
             sessions.put(s.id, s);
@@ -488,9 +495,13 @@ final class MineFinder {
         for (Session s : list) sessions.put(s.id, s);
     }
 
+    private static Session oldest() {
+        return java.util.Collections.min(sessions.values(), java.util.Comparator.comparingLong(s -> s.time));
+    }
+
     private static void save() {
         dirty = false;
-        while (sessions.size() > 40) sessions.remove(sessions.keySet().iterator().next());   // oldest first
+        while (sessions.size() > KEEP) sessions.values().remove(oldest());
         Properties p = new Properties();
         for (Session s : sessions.values()) {
             String flags = (s.mine ? "m" : "") + (s.accepted ? "a" : "") + (s.declined ? "d" : "") + (s.sealSent ? "s" : "")
@@ -498,8 +509,10 @@ final class MineFinder {
             p.setProperty(s.id, String.join("|", s.other.toString(), String.valueOf(s.time), s.my == null ? "" : digits(s.my),
                     s.salt == null ? "" : s.salt, s.theirSeal == null ? "" : s.theirSeal, s.theirs == null ? "" : digits(s.theirs), flags, "", ""));
         }
-        try (var out = Files.newBufferedWriter(FILE, StandardCharsets.UTF_8)) {
+        try {
+            java.io.StringWriter out = new java.io.StringWriter();
             p.store(out, "MineFinder sessions");
+            SaveFile.write(FILE, out.toString());
         } catch (Exception e) {
             Phone.LOG.warn("Couldn't save MineFinder: {}", e.toString());
         }

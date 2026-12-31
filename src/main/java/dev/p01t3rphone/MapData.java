@@ -60,7 +60,7 @@ final class MapData {
     private static final Map<BlockState, int[]> blockColors = new IdentityHashMap<>();   // {colour, tint index (-1 none)}
     private static final Map<Identifier, Integer> spriteColors = new HashMap<>();
     private static String place = "";   // world + dimension folder
-    private static int ring;
+    private static int ring = -1;   // the chunk you're in comes first
     private static long savedAt;
     private static int texCount;
 
@@ -95,6 +95,7 @@ final class MapData {
         tiles.clear();
         scannedAt.clear();
         noFile.clear();
+        ring = -1;
         place = "";
     }
 
@@ -118,7 +119,7 @@ final class MapData {
         int done = 0;
         // walk outwards in rings from you, a few chunks a tick; each chunk again after a while
         // a few chunks a tick while you're looking at Maps; in the background one (Lite mode: one every 4 ticks)
-        boolean looking = Phone.held() && PhoneUI.page == PhoneUI.Page.MAPS;
+        boolean looking = Phone.held() && (PhoneUI.page == PhoneUI.Page.MAPS || PhoneUI.page == PhoneUI.Page.ADDON);
         int budget = looking ? 3 : PhoneConfig.lite ? (++idleTick % 4 == 0 ? 1 : 0) : 1;
         for (int tries = 0; tries < 64 && done < budget; tries++) {
             ring = (ring + 1) % ((2 * r + 1) * (2 * r + 1));

@@ -4,7 +4,7 @@ import java.util.Random;
 
 /**
  * The phone's chess player: alpha-beta search with captures searched out to the end, piece-square evaluation, and
- * three strengths. Easy looks one move ahead and plays loosely; Medium looks three ahead; Hard thinks for up to a
+ * three strengths. Easy looks one move ahead and plays loosely; Medium looks two ahead and isn't too careful; Hard thinks for up to a
  * second and a half, as deep as it gets.
  */
 final class ChessAI {
@@ -94,11 +94,11 @@ final class ChessAI {
         long now = System.currentTimeMillis();
         int maxDepth = switch (level) {
             case EASY -> 1;
-            case MEDIUM -> 3;
+            case MEDIUM -> 2;
             default -> 64;
         };
         deadline = now + (level == HARD ? 1500 : level == MEDIUM ? 1200 : 400);
-        int noise = level == EASY ? 160 : level == MEDIUM ? 30 : g.ply < 8 ? 8 : 0;   // looseness (and a little variety early on)
+        int noise = level == EASY ? 160 : level == MEDIUM ? 70 : g.ply < 8 ? 8 : 0;   // looseness (and a little variety early on)
         int[] scores = new int[n];
         int best = root[0];
         for (int depth = 1; depth <= maxDepth; depth++) {

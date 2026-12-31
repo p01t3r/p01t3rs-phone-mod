@@ -24,7 +24,7 @@ final class HomeScreen {
     record App(String id, String name, Runnable open, String about, boolean game) {
     }
 
-    static final List<App> APPS = List.of(
+    static final List<App> APPS = new ArrayList<>(List.of(
             new App("chat", "Chat", () -> PhoneUI.open(PhoneUI.Page.LIST), "Your Essential chats", false),
             new App("photos", "Photos", () -> PhoneUI.open(PhoneUI.Page.PHOTOS), "Screenshots and saved pictures", false),
             new App("settings", "Settings", () -> PhoneUI.open(PhoneUI.Page.SETTINGS), "How the phone looks and works", false),
@@ -51,7 +51,7 @@ final class HomeScreen {
             new App("chess", "Chess", () -> PhoneUI.open(PhoneUI.Page.CHESS), "Play the phone or a friend", true),
             new App("connect4", "Connect 4", () -> PhoneUI.open(PhoneUI.Page.CONNECT4), "Four in a row before the phone", true),
             new App("tictactoe", "Tic Tac Toe", () -> PhoneUI.open(PhoneUI.Page.TICTACTOE), "Three in a row before the phone", true),
-            new App("craftmine", "CraftMine", () -> PhoneUI.open(PhoneUI.Page.CRAFTMINE), "A small world to build in", true));
+            new App("craftmine", "CraftMine", () -> PhoneUI.open(PhoneUI.Page.CRAFTMINE), "A small world to build in", true)));   // add-ons join at the end (see Addons)
     /** Always on the home screen. */
     static final java.util.Set<String> FIXED = java.util.Set.of("settings", "store", "photos");
     /** On the home screen until removed (the rest come from the App Store). */
@@ -59,6 +59,7 @@ final class HomeScreen {
 
     static boolean installed(String id) {
         if (FIXED.contains(id)) return true;
+        if (DevLock.locked(id)) return false;
         for (String s : PhoneConfig.installedApps.split(",")) if (s.trim().equals(id)) return true;
         return false;
     }
@@ -67,7 +68,10 @@ final class HomeScreen {
         java.util.LinkedHashSet<String> set = new java.util.LinkedHashSet<>();
         for (String s : PhoneConfig.installedApps.split(",")) if (!s.isBlank()) set.add(s.trim());
         if (on) set.add(id);
-        else set.remove(id);
+        else {
+            set.remove(id);
+            DevLock.forget(id);
+        }
         PhoneConfig.installedApps = String.join(",", set);
         PhoneUI.settingsChanged();
         PhoneUI.saveIfChanged();
@@ -96,6 +100,8 @@ final class HomeScreen {
     private static String closingFolder;   // zooming back into its icon
     private static long closingAt;
     private static int folderPage;
+    private static float folderShown, folderDrag;   // the page on show (slides toward folderPage); a swipe in progress
+    private static boolean folderSwiping;
     private static App innerDrag;          // an app picked up inside the open folder
     private static float fPx, fPy, fPad, fCw, fRowH;   // the open folder's grid, as last drawn
     private static int fCols, fRows, fFirst;
@@ -105,16 +111,14 @@ final class HomeScreen {
     private static long mergeSince;
     private static List<List<App>> frozen;       // the layout while hovering over an app (so it doesn't slide away)
     private static final TextField folderName = new TextField(false, 24);
+    private static boolean renaming;   // the folder's name is being typed (kept however the typing ends)
     private static final long MERGE_MS = 350;
     private static final long REORDER_MS = 220;
     private static int insertAt = -1, insertPage, pendingSlot = -1;   // where the dragged app sits among the others
     private static long pendingSince;
 
     static {
-        folderName.onEnter = () -> {
-            renameOpenFolder(folderName.get());
-            PhoneUI.unfocus();
-        };
+        folderName.onEnter = PhoneUI::unfocus;
     }
 
     private static boolean isFolder(App a) {
@@ -131,8 +135,11 @@ final class HomeScreen {
         App a = new App(id, name, () -> {
             openFolder = id;
             openedAt = Util.getMillis();
+            HomeBlur.clear();   // a fresh picture of the home screen behind it
             closingFolder = null;
             folderPage = 0;
+            folderShown = folderDrag = 0;
+            folderSwiping = false;
             innerDrag = null;
         }, "", false);
         folders.put(id, new Folder(key, name, apps));
@@ -145,6 +152,7 @@ final class HomeScreen {
     static void reset() {
         editing = false;
         dragging = null;
+        keepName();
         openFolder = closingFolder = null;
         innerDrag = null;
         shown.clear();
@@ -257,6 +265,14 @@ final class HomeScreen {
         }
         overflow(pgs);
         savePages(pgs);
+    }
+
+    /** Done typing the folder's name (Enter, a tap elsewhere, closing it): keep it. */
+    private static void keepName() {
+        if (!renaming) return;
+        renaming = false;
+        renameOpenFolder(folderName.get());
+        PhoneUI.saveIfChanged();
     }
 
     private static void renameOpenFolder(String name) {
@@ -466,11 +482,12 @@ final class HomeScreen {
     }
 
     /**
-     * An open folder, as on an iPhone: it zooms out of its icon over the (dimmed) wallpaper, a frosted panel with its
+     * An open folder, as on an iPhone: it zooms out of its icon over the blurred home screen, a nearly solid panel with its
      * apps 3 by 3 (swipe for more), its name above (tap to rename). Hold an app to jiggle; drag it out of the panel to
      * put it back on the home screen. Tap outside to close (it zooms back into its icon).
      */
     private static void drawFolder(Canvas c, int W, int H, int ink) {
+        if (renaming && PhoneUI.field != folderName) keepName();
         String id = openFolder != null ? openFolder : closingFolder;
         Folder f = id == null ? null : folders.get(id);
         if (f == null) {
@@ -496,9 +513,10 @@ final class HomeScreen {
         float pw = cols * cw + pad * 2, ph = rows * rowH + pad * 2 - 3;
         float px = Math.round((W - pw) / 2F), py = Math.round(Math.max(30, (H - ph) / 2F + 4));
 
-        // behind: the wallpaper, dimmed (iOS blurs the home screen away)
-        Theme.paintWallpaper(c, W, H, false);
-        c.fill(0, 0, W, H, Math.round(0x70 * e) << 24, 1);
+        // behind: the home screen, out of focus and a little darker
+        if (!HomeBlur.ready(W, H)) blurHome(c, W, H, ink);
+        HomeBlur.draw(c, W, H, e);
+        PhoneUI.statusBar(c, ink);
         if (live) c.hit(0, 0, W, H, p -> closeFolder());   // tap outside: close
 
         // the name, above the panel (fading in)
@@ -507,10 +525,13 @@ final class HomeScreen {
             folderName.drawLine(c, px + 2, py - 17, (int) pw - 4, true, "Folder name", 0xFFFFFFFF, 0xFFB8B8C0, 0xFF8A8A92);
         else if (e > 0.05F) {
             var n = PhoneUI.bold(PhoneUI.fit(c, f.name, pw - 8));
+            float nw = c.width(n) / 2F + 4;
+            c.round(W / 2F - nw, py - 17, W / 2F + nw, py - 4, 3, Math.round(0xF0 * e) << 24 | 0x4A4A50, 2);
             c.text(n, W / 2F - c.width(n) / 2F, py - 14, nameInk, 1);
             if (live) c.hit(px, py - 19, px + pw, py - 3, p -> {
                 PhoneUI.keepFocus();
                 folderName.set(f.name);
+                renaming = true;
                 folderName.anchor = 0;
                 folderName.cursor = folderName.text.length();
                 PhoneUI.focus(folderName);
@@ -531,7 +552,7 @@ final class HomeScreen {
             k = c.scaled(fx + (px - fx) * e, fy + (py - fy) * e, sc);
             ox = oy = 0;
         }
-        k.round(ox, oy, ox + pw, oy + ph, 6, 0x66FFFFFF, 2);   // frosted: the wallpaper shows through, lighter
+        k.round(ox, oy, ox + pw, oy + ph, 6, 0xF04A4A50, 2);   // nearly solid
         if (live) {
             k.gesture(ox, oy, ox + pw, oy + ph, new Canvas.Gesture() {   // between apps: swipe for the next page
                 float sx;
@@ -539,14 +560,19 @@ final class HomeScreen {
                 @Override
                 public void press(float[] p) {
                     sx = p[0];
+                    folderSwiping = true;
+                    folderDrag = 0;
                 }
 
                 @Override
                 public void move(float[] p) {
+                    if (p != null) folderDrag = p[0] - sx;
                 }
 
                 @Override
                 public void release(float[] p) {
+                    folderSwiping = false;
+                    folderDrag = 0;
                     if (p != null) flip(p[0] - sx, pageCount);
                 }
             });
@@ -567,15 +593,24 @@ final class HomeScreen {
             order.remove(innerDrag);
             order.add(Math.min(order.size(), folderSlot(innerX, innerY)), null);
         }
-        for (int i = first; i < Math.min(order.size(), first + per); i++) {
+        // the pages slide along with your finger, then settle on one
+        float goal = folderPage - (folderSwiping && live ? folderDrag / pw : 0);
+        goal = Math.max(-0.25F, Math.min(pageCount - 0.75F, goal));
+        if (!live) folderShown = folderPage;
+        folderShown += (goal - folderShown) * (folderSwiping ? 1 : 0.3F);
+        if (Math.abs(goal - folderShown) < 0.002F) folderShown = goal;
+        for (int i = 0; i < order.size(); i++) {
             App a = order.get(i);
             if (a == null) continue;   // the gap for the one being moved
-            int slot = i - first;
-            float x0 = Math.round(ox + pad + (slot % cols) * cw + (cw - icon) / 2F), y0 = Math.round(oy + pad + (slot / cols) * rowH);
+            int pg = i / per, slot = i % per;
+            float off = (pg - folderShown) * pw;
+            if (off <= -pw || off >= pw) continue;
+            float x0 = Math.round(ox + pad + (slot % cols) * cw + (cw - icon) / 2F + off), y0 = Math.round(oy + pad + (slot / cols) * rowH);
+            if (x0 < ox || x0 + icon > ox + pw) continue;   // past the panel's edge mid-swipe: not drawn
             if (a == innerDrag) continue;   // drawn under the cursor instead
             if (editing && ((now / 140 + i) % 2 == 0)) y0 -= 1;   // jiggle
             drawApp(k, a, x0, y0, cw, 0xFFFFFFFF, false, 3);
-            if (live) k.gesture(x0 - u, y0 - u, x0 + icon + u, y0 + icon + 11, folderGesture(a, x0, y0, px, py, pw, ph, pageCount));
+            if (live && pg == folderPage) k.gesture(x0 - u, y0 - u, x0 + icon + u, y0 + icon + 11, folderGesture(a, x0, y0, px, py, pw, ph, pageCount));
         }
         if (!live) k.flush();
         // the page dots under the panel
@@ -589,6 +624,28 @@ final class HomeScreen {
         }
         // an app being dragged inside the folder floats under the cursor
         if (innerDrag != null && live) drawApp(c, innerDrag, Math.round(innerX - innerGX), Math.round(innerY - innerGY), cw, 0xFFFFFFFF, true, 3);
+    }
+
+    /** The home screen as it is now, for the blurred picture of it behind the folder. */
+    private static void blurHome(Canvas c, int W, int H, int ink) {
+        List<HomeBlur.Item> items = new ArrayList<>();
+        List<List<App>> pgs = pages();
+        float icon = PhoneUI.icon(), col = colW(), k = labelScale(c, col);
+        if (page < pgs.size()) for (int i = 0; i < pgs.get(page).size(); i++) {
+            App a = pgs.get(page).get(i);
+            float x = slotX(i), y = slotY(i);
+            Folder in = folders.get(a.id);
+            if (in == null) items.add(new HomeBlur.Item(icon(a.id), x, y, icon, icon, 0));
+            else {
+                items.add(new HomeBlur.Item(Tex.FOLDER, x, y, icon, icon, 0));
+                float pad = icon * 0.12F, gap = icon * 0.06F, m = (icon - 2 * pad - 2 * gap) / 3;
+                for (int n = 0; n < Math.min(9, in.apps.size()); n++)
+                    items.add(new HomeBlur.Item(icon(in.apps.get(n).id), x + pad + (n % 3) * (m + gap), y + pad + (n / 3) * (m + gap), m, m, 0));
+            }
+            float lw = c.width(PhoneUI.fit(c, a.name, (col - 2) / k)) * k;
+            items.add(new HomeBlur.Item(null, x + icon / 2F - lw / 2F, y + icon + 2, lw, 7 * k, ink));
+        }
+        HomeBlur.make(W, H, items);
     }
 
     /** A swipe across the open folder's panel: the next or previous page. */
@@ -624,6 +681,10 @@ final class HomeScreen {
             @Override
             public void move(float[] p) {
                 if (Math.abs(p[0] - sx) > 3 || Math.abs(p[1] - sy) > 3) moved = true;
+                if (!editing && moved && innerDrag == null) {   // a swipe that started on an app: the pages follow it
+                    folderSwiping = true;
+                    folderDrag = p[0] - sx;
+                }
                 if (!editing && !moved && Util.getMillis() - at >= HOLD_MS) {   // held still: jiggle, and it's picked up
                     editing = true;
                     lift(p);
@@ -651,6 +712,8 @@ final class HomeScreen {
 
             @Override
             public void release(float[] p) {
+                folderSwiping = false;
+                folderDrag = 0;
                 if (a.id.equals(dragging)) {   // let go on the home screen
                     drop(a);
                     dragging = null;
@@ -706,6 +769,7 @@ final class HomeScreen {
     /** Close the open folder, zooming back into its icon. */
     private static void closeFolder() {
         if (openFolder == null) return;
+        keepName();
         closingFolder = openFolder;
         closingAt = Util.getMillis();
         openFolder = null;
@@ -811,7 +875,8 @@ final class HomeScreen {
             case "connect4" -> Tex.CONNECT4_APP;
             case "tictactoe" -> Tex.TICTACTOE_APP;
             case "craftmine" -> Tex.CRAFTMINE_APP;
-            default -> Tex.SETTINGS_APP;
+            case "settings" -> Tex.SETTINGS_APP;
+            default -> Addons.icon(id);
         };
     }
 
@@ -823,7 +888,7 @@ final class HomeScreen {
         float icon = PhoneUI.icon();
         int layer = lifted ? base + 6 : base;
         float u = unit();
-        boolean hot = !lifted && dragging == null && PhoneUI.hover(x0 - u, y0 - u, x0 + icon + u, y0 + icon + 11);
+        boolean hot = !lifted && dragging == null && (base > 2 || openFolder == null && closingFolder == null) && PhoneUI.hover(x0 - u, y0 - u, x0 + icon + u, y0 + icon + 11);
         c.exact(true);   // icons keep their own 16px grid at every text size
         Folder folder = folders.get(a.id);
         if (folder != null) {   // a folder: a see-through square with its first nine apps, small

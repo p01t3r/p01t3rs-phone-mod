@@ -24,9 +24,9 @@ final class PongApp {
     private static final GameKit.Fx fx = new GameKit.Fx();
     private static final GameKit.Screen portrait = new GameKit.Screen("pong", CW, CH), sideways = new GameKit.Screen("pong_land", CH, CW);
     private static final int CPU_COLOR = 0xFFE0333F;
-    // how good the phone is: 0 Easy, 1 Medium (as Pong always played), 2 Hard
+    // how good the phone is: 0 Easy, 1 Medium, 2 Hard
     private static final String[] LEVELS = {"Easy", "Medium", "Hard"};
-    private static final float[] CPU_SPEED = {34, 48, 62}, TOP_SPEED = {100, 130, 140};
+    private static final float[] CPU_SPEED = {34, 39, 62}, TOP_SPEED = {100, 112, 140};
     private static float aimOff;   // where on its paddle the phone means to meet the ball (its mistake, or Hard's angled shot)
 
     private static int level() {
@@ -82,7 +82,7 @@ final class PongApp {
         by = CH / 2F;
         vx = (float) (Math.random() * 40 - 20);
         vy = 45 * towards;
-        aimOff = level() == 0 ? (float) (Math.random() * 12 - 6) : 0;
+        aimOff = level() == 0 ? (float) (Math.random() * 12 - 6) : level() == 1 ? (float) (Math.random() * 9 - 4.5) : 0;
         serveIn = 0.9F;
         trailLen = 0;
     }
@@ -131,7 +131,7 @@ final class PongApp {
         float speed = Math.min(TOP_SPEED[level()], Math.abs(vy) * 1.07F);
         if (dir < 0) {   // your return: how the phone will misjudge it (Hard: meet it off-centre on purpose, for an angle)
             int lv = level();
-            aimOff = lv == 0 ? (float) (Math.random() * 12 - 6) : lv == 2 ? (Math.random() < 0.5 ? -1 : 1) * (PAD / 2F - 2) + (float) (Math.random() * 2 - 1) : 0;
+            aimOff = lv == 0 ? (float) (Math.random() * 12 - 6) : lv == 1 ? (float) (Math.random() * 9 - 4.5) : lv == 2 ? (Math.random() < 0.5 ? -1 : 1) * (PAD / 2F - 2) + (float) (Math.random() * 2 - 1) : 0;
         }
         vy = speed * dir;
         vx = (bx - paddle) / (PAD / 2F) * 55;   // where it hits the paddle sets the angle
@@ -249,9 +249,9 @@ final class PongApp {
             for (int i = 0; i < 3; i++) {
                 float x0 = x + i * (bw + gap);
                 boolean on = level() == i, hot = PhoneUI.hover(x0, y, x0 + bw, y + 13);
-                c.round(x0, y, x0 + bw, y + 13, 2, on ? Theme.accent : hot ? Theme.hover : 0xE0202026, 5);
+                c.round(x0, y, x0 + bw, y + 13, 2, on ? Theme.accent : hot ? 0xFF3A3A42 : 0xE0202026, 5);
                 String l = PhoneUI.fit(c, LEVELS[i], bw - 2);
-                c.text(l, Math.round(x0 + (bw - c.width(l)) / 2), y + 3, on ? Theme.onAccent : Theme.txt);
+                c.text(l, Math.round(x0 + (bw - c.width(l)) / 2), y + 3, on ? Theme.onAccent : 0xFFE0E0E6);
                 final int lv = i;
                 c.hit(x0, y, x0 + bw, y + 13, p -> setLevel(lv));
             }

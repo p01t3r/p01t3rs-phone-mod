@@ -95,7 +95,7 @@ final class ChessApp {
         if (online != null) return;   // a friend's game is kept by ChessOnline
         try {
             if (save == null) Files.deleteIfExists(file());
-            else Files.writeString(file(), GSON.toJson(save));
+            else SaveFile.write(file(), GSON.toJson(save));
         } catch (Exception e) {
             Phone.LOG.warn("Couldn't save the chess game: {}", e.toString());
         }

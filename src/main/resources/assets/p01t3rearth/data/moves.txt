@@ -1,0 +1,129 @@
+Void Stare|Ender|0|90|Target's Defense drops 25% for 3 turns|foeD-25*3
+Warp|Ender|0|100|Dodges the next attack; can't be used twice in a row|dodge,norepeat
+Pearl Shot|Ender|45|100|No extra effect|
+Warp Strike|Ender|65|100|Always goes first|first
+Void Slash|Ender|85|90|High critical hit chance|crit
+Homing Shot|Ender|70|95|20% chance to lower Speed 15%|chance:20:foeS-15*3
+End Crystal|Ender|0|100|Heals 40% of own HP|heal:40
+End Breath|Ender|95|90|Target loses 5% HP each turn for 2 turns|dot:5:2
+Oblivion|Ender|120|75|User takes 10% of the damage dealt|recoil:10
+Singe|Fire|40|100|10% chance to burn|chance:10:burn
+Scorch|Fire|0|90|Burns the target: it loses 5% HP each turn for 3 turns|burn
+Fireball|Fire|75|90|20% chance to burn|chance:20:burn
+Smoulder|Fire|0|100|Target's accuracy drops 20% for 3 turns|foeC-20*3
+Heat Up|Fire|0|100|Raises own Attack 25% for 3 turns|ownA+25*3
+Magma Crash|Fire|90|85|10% chance to burn|chance:10:burn
+Firestorm|Fire|110|75|30% chance to burn|chance:30:burn
+Lava Soak|Fire|0|100|Heals 30% of own HP|heal:30
+Flap|Flying|40|100|No extra effect|
+Updraft|Flying|0|100|Raises own Speed 40% for 3 turns|ownS+40*3
+Air Burst|Flying|60|100|10% chance to lower Defense 15%|chance:10:foeD-15*3
+Swoop|Flying|65|95|Always goes first|first
+Nosedive|Flying|85|90|User takes 10% of the damage dealt|recoil:10
+Cyclone|Flying|105|80|20% chance target misses its turn|chance:20:stun
+Shriek|Flying|0|95|Target's Defense drops 25% for 3 turns|foeD-25*3
+Beak Stab|Flying|50|100|High critical hit chance|crit
+Glide|Flying|0|100|Enemy accuracy drops 25% for 2 turns|foeC-25*2
+Toxic Spore|Grass|0|85|Poisons the target: it loses 5% HP each turn for 4 turns|poison
+Leaf Flick|Grass|40|100|No extra effect|
+Vine Snap|Grass|65|95|10% chance to lower Speed 15%|chance:10:foeS-15*3
+Pollen Dust|Grass|0|100|Target's accuracy drops 20% for 3 turns|foeC-20*3
+Nectar|Grass|0|100|Heals 40% of own HP|heal:40
+Sun Soak|Grass|0|100|Heals 30% of own HP, 50% in daytime|dayheal:30:50
+Full Bloom|Grass|100|80|Heals self for 25% of the damage|drain:25
+Root Slam|Grass|85|90|20% chance to lower Speed 15%|chance:20:foeS-15*3
+Thorn Stab|Grass|55|95|High critical hit chance|crit
+Hard Bark|Grass|0|100|Raises own Defense 25% for 3 turns|ownD+25*3
+Mud Fling|Ground|40|100|20% chance to lower accuracy 10%|chance:20:foeC-10*3
+Sandblast|Ground|60|95|20% chance to lower accuracy 10%|chance:20:foeC-10*3
+Rock Drop|Ground|75|90|10% chance target misses its turn|chance:10:stun
+Brace|Ground|0|100|Raises own Defense 25% for 3 turns|ownD+25*3
+Tremor|Ground|95|90|20% chance to lower Speed 15%|chance:20:foeS-15*3
+Landslide|Ground|115|75|No extra effect|
+Roll Up|Ground|0|100|Blocks all damage this turn; can't be used twice in a row|first,block,norepeat
+Burrow|Ground|65|100|Can't be hit while underground this turn|first,hidden
+Dust Kick|Ground|0|100|Target's accuracy drops 20% for 3 turns|foeC-20*3
+Snowball|Ice|35|100|Always goes first|first
+Frost Fog|Ice|0|95|Target's Speed drops 25% for 3 turns|foeS-25*3
+Ice Nip|Ice|50|100|10% chance to freeze|chance:10:freeze
+Icicle|Ice|75|90|High critical hit chance|crit
+Flash Freeze|Ice|0|60|Freezes the target: it misses its next turn|freeze
+Snow Slam|Ice|90|85|20% chance to lower Speed 15%|chance:20:foeS-15*3
+Glacier Crash|Ice|110|70|20% chance to freeze|chance:20:freeze
+Ice Coat|Ice|0|100|Raises own Defense 25% for 3 turns|ownD+25*3
+Magic Orb|Magic|40|100|No extra effect|
+Dizzy Spell|Magic|0|75|Target has a 50% chance to miss its turn, for 2 turns|dizzy
+Decoy|Magic|0|100|Next hit on the user has a 50% chance to miss|decoy
+Prism Beam|Magic|95|90|20% chance to lower Defense 15%|chance:20:foeD-15*3
+Hex Slash|Magic|60|100|10% chance to lower Attack 15%|chance:10:foeA-15*3
+Happy Jig|Magic|0|100|Raises own Attack and Speed 15% for 3 turns|ownA+15*3,ownS+15*3
+Heal Brew|Magic|0|100|Heals 40% of own HP|heal:40
+Mana Burst|Magic|80|95|10% chance target misses its turn|chance:10:stun
+Fang Trap|Magic|75|95|Hits from below, so it ignores raised Defense|pierce
+Vex Swarm|Magic|100|80|No extra effect|
+Toxic Brew|Magic|0|90|Poisons the target: it loses 5% HP each turn for 4 turns|poison
+Sap Brew|Magic|0|90|Target's Attack drops 25% for 3 turns|foeA-25*3
+Quick Shot|Metal|65|95|High critical hit chance|crit
+Cleave|Metal|80|90|20% chance to lower Defense 15%|chance:20:foeD-15*3
+Clang|Metal|50|100|10% chance target misses its turn|chance:10:stun
+Shield Wall|Metal|0|100|Blocks all damage this turn; can't be used twice in a row|first,block,norepeat
+Iron Punch|Metal|90|90|No extra effect|
+Whetstone|Metal|0|100|Raises own Attack 25% for 3 turns|ownA+25*3
+Anvil Crash|Metal|110|75|20% chance target misses its turn|chance:20:stun
+Polish|Metal|0|100|Raises own Speed 25% and clears status effects|ownS+25*3,clear
+Tusk Jab|Nether|55|100|No extra effect|
+Berserk|Nether|0|100|Raises own Attack 50% but lowers own Defense 25% for 3 turns|ownA+50*3,ownD-25*3
+Crimson Rush|Nether|80|90|User takes 10% of the damage dealt|recoil:10
+Barter|Nether|0|100|Random: heals 40% HP, or raises Attack or Speed 25% for 3 turns|random:40:AS:25
+Soul Flame|Nether|70|95|20% chance to burn|chance:20:burn
+Basalt Bash|Nether|95|85|20% chance to lower Defense 15%|chance:20:foeD-15*3
+Wail|Nether|0|95|Target's Attack drops 25% for 3 turns|foeA-25*3
+Hellfire|Nether|110|75|30% chance to burn|chance:30:burn
+Cute Eyes|Overworld|0|100|Target's Attack drops 25% for 3 turns|foeA-25*3
+Bonk|Overworld|35|100|No extra effect|
+Chomp|Overworld|60|100|10% chance target misses its turn|chance:10:stun
+Dash|Overworld|0|100|Raises own Speed 40% for 3 turns|ownS+40*3
+Venom Fang|Overworld|60|95|30% chance to poison|chance:30:poison
+Swipe|Overworld|50|100|High critical hit chance|crit
+Play Dead|Overworld|0|100|Heals 25% of own HP and dodges the next attack; once per battle|heal:25,dodge,once
+Rally|Overworld|0|100|Raises own Attack 25% for 3 turns|ownA+25*3
+Buck|Overworld|65|95|No extra effect|
+Hiss|Overworld|0|100|Target's Defense drops 25% for 3 turns|foeD-25*3
+Stampede|Overworld|90|85|No extra effect|
+Graze|Overworld|0|100|Heals 30% of own HP|heal:30
+Fluff Up|Overworld|0|100|Raises own Defense 25% for 3 turns|ownD+25*3
+Trade|Overworld|0|100|Random: heals 40% HP, or raises Defense or Speed 25% for 3 turns|random:40:DS:25
+Web Trap|Overworld|0|90|Target's Speed drops 40% for 3 turns|foeS-40*3
+Detonate|Overworld|150|90|User faints after using it|boom
+Tendril|Sculk|65|95|10% chance to lower Speed 15%|chance:10:foeS-15*3
+Blackout|Sculk|0|100|Target's accuracy drops 30% for 2 turns|foeC-30*2
+Eavesdrop|Sculk|0|100|User's next attack can't miss and is a critical hit|focus
+Echo|Sculk|55|100|Never misses|sure
+Sonic Blast|Sculk|110|85|Ignores raised Defense|pierce
+Catalyst|Sculk|0|100|Heals 30% of own HP|heal:30
+Soul Sap|Sculk|75|95|Heals self for 50% of the damage|drain:50
+Rot Claw|Undead|45|100|No extra effect|
+Life Leech|Undead|65|100|Heals self for 50% of the damage|drain:50
+Night Raid|Undead|75|95|Power 95 at night|night:95
+Groan|Undead|0|100|Target's Attack drops 25% for 3 turns|foeA-25*3
+Skull Bomb|Undead|105|80|30% chance to wither|chance:30:wither
+Grave Smash|Undead|90|85|10% chance to lower Attack 15%|chance:10:foeA-15*3
+Horde Call|Undead|0|100|Raises own Attack 25% for 3 turns|ownA+25*3
+Bone Shot|Undead|55|95|High critical hit chance|crit
+Undying|Undead|0|100|Heals 40% of own HP; once per battle|heal:40,once
+Decay|Undead|0|85|Withers the target: it loses 8% HP each turn for 3 turns|wither
+Wither Cut|Undead|70|95|20% chance to wither|chance:20:wither
+Spritz|Water|40|100|10% chance to lower Speed 15%|chance:10:foeS-15*3
+Drench|Water|0|95|Target's Speed drops 25% for 3 turns|foeS-25*3
+Aqua Dash|Water|60|100|Always goes first|first
+Undertow|Water|75|90|20% chance to lower Speed 15%|chance:20:foeS-15*3
+Conduit|Water|0|100|Raises own Attack and Speed 15% for 3 turns|ownA+15*3,ownS+15*3
+Trident|Water|85|90|High critical hit chance|crit
+Tidal Wave|Water|105|80|20% chance to lower Defense 15%|chance:20:foeD-15*3
+Fin Cut|Water|50|95|No extra effect|
+Aqua Heal|Water|0|100|Heals 30% of own HP|heal:30
+Inflate|Water|0|100|Raises own Defense 25% for 3 turns; attackers get poisoned|ownD+25*3,spikes:3
+Hydro Beam|Water|90|100|Never misses|sure
+Fatigue|Water|0|90|Target's Attack drops 25% for 3 turns|foeA-25*3
+Ink Jet|Water|0|100|Target's accuracy drops 20% for 3 turns|foeC-20*3
+Hard Shell|Water|0|100|Raises own Defense 40% for 3 turns|ownD+40*3

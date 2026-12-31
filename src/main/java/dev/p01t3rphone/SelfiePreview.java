@@ -66,13 +66,13 @@ public final class SelfiePreview {
     public static void render(FeatureRenderDispatcher features) {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer player = mc.player;
-        if (player == null || !HeldRender.selfie() || CameraApp.capturing()) return;
+        if (player == null || mc.level == null || !HeldRender.selfie() || CameraApp.capturing()) return;
         Matrix4fStack modelView = RenderSystem.getModelViewStack();
         boolean pushed = false;
         try {
             GpuDevice device = RenderSystem.getDevice();
             if (color == null) {
-                color = device.createTexture(() -> "p01t3rphone selfie", 13, GpuFormat.RGBA8_UNORM, SIZE, SIZE, 1, 1);
+                color = device.createTexture(() -> "p01t3rphone selfie", 15, GpuFormat.RGBA8_UNORM, SIZE, SIZE, 1, 1);
                 colorView = device.createTextureView(color);
                 depth = device.createTexture(() -> "p01t3rphone selfie depth", 9, GpuFormat.D32_FLOAT, SIZE, SIZE, 1, 1);
                 depthView = device.createTextureView(depth);
@@ -107,6 +107,7 @@ public final class SelfiePreview {
             EntityRenderState state = mc.getEntityRenderDispatcher().getRenderer(player).createRenderState(player, pt);
             state.shadowPieces.clear();
             state.outlineColor = 0;
+            state.nameTag = null;   // Essential can give you one of your own
             float eyeY = player.getEyeHeight();
             // the phone: an arm's length in front, up a little and out to the side of the hand holding it;
             // you sit a little to that side of the middle, so the arm reaches the corner at its own length
@@ -187,7 +188,9 @@ public final class SelfiePreview {
             if (a != null) SelfieWorld.submit(ps, storage, (float) (a.getX() - feet.x), (float) (a.getY() - feet.y), (float) (a.getZ() - feet.z));
             // other players, mobs, items and the rest nearby, where they really are
             int drawn = 0;
-            for (net.minecraft.world.entity.Entity o : mc.level.entitiesForRendering()) {
+            java.util.List<net.minecraft.world.entity.Entity> all = new java.util.ArrayList<>(mc.level.players());   // players first: always in, however much else is about
+            for (net.minecraft.world.entity.Entity o : mc.level.entitiesForRendering()) if (!(o instanceof net.minecraft.world.entity.player.Player)) all.add(o);
+            for (net.minecraft.world.entity.Entity o : all) {
                 if (o == player || o.isSpectator() || o.isInvisible() || drawn >= 200) continue;
                 net.minecraft.world.phys.Vec3 at = o.getPosition(pt).subtract(feet);
                 if (at.lengthSqr() > 64 * 64) continue;

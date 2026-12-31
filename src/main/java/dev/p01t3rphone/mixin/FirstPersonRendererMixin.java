@@ -22,7 +22,7 @@ public abstract class FirstPersonRendererMixin {
                                        FirstPersonHandsAndItemsRenderState state, CallbackInfo ci) {
         if (!HeldRender.visible()) return;
         HumanoidArm free = HeldRender.oneHand();
-        if (free != null && free != net.minecraft.client.Minecraft.getInstance().options.mainHand().get() && !HeldRender.selfie()) {
+        if (free != null && free != net.minecraft.client.Minecraft.getInstance().options.mainHand().get()) {
             // phone in the off hand: the game draws your main hand and its item exactly as usual; the phone is added after
             state.handRenderSelection = net.minecraft.client.renderer.state.level.FirstPersonHandsAndItemsRenderState.HandRenderSelection.RENDER_MAIN_HAND_ONLY;
             p01t3rphone$phoneAfter = true;

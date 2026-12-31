@@ -10,7 +10,7 @@ import net.minecraft.util.Util;
 import org.joml.Matrix4f;
 
 /**
- * Screenshot of the phone's screen: hold the lock button 2 seconds. The game's picture is taken with the HUD
+ * Screenshot of the phone's screen: hold the lock button 1 second. The game's picture is taken with the HUD
  * hidden, and the screen's tilted rectangle in it is straightened out to a flat picture of just the screen.
  */
 public final class PhoneShot {
@@ -81,7 +81,7 @@ public final class PhoneShot {
 
     private static void grab() {
         phase = 0;
-        if (System.nanoTime() - drawnAt > 250_000_000L) {   // the phone wasn't on screen
+        if (System.nanoTime() - drawnAt > 1_000_000_000L) {   // the phone wasn't on screen
             PhoneUI.toast("Couldn't take a screenshot");
             return;
         }

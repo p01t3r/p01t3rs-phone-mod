@@ -70,6 +70,7 @@ final class ChessOnline {
     private static final Map<String, Game> games = new LinkedHashMap<>();
     private static final Map<Long, Long> scanned = new HashMap<>(), lastIds = new HashMap<>();
     private static int sweep;
+    private static final int KEEP = 30;   // games kept
     private static final Map<UUID, List<String>> queued = new HashMap<>();
     private static final SecureRandom RNG = new SecureRandom();
     private static boolean loaded, dirty;
@@ -212,7 +213,7 @@ final class ChessOnline {
     }
 
     private static String code(int m) {
-        return String.format("%02d%02d%d", ChessGame.from(m), ChessGame.to(m), ChessGame.promo(m));
+        return String.format(java.util.Locale.ROOT, "%02d%02d%d", ChessGame.from(m), ChessGame.to(m), ChessGame.promo(m));
     }
 
     private static void open(Game g) {
@@ -278,6 +279,7 @@ final class ChessOnline {
             } catch (NumberFormatException e) {
                 g.time = 0;
             }
+            if (games.size() >= KEEP && g.time < oldest().time) return;   // an old one from the chat's history, already dropped
             boolean senderWhite = t.args()[2].equals("1");
             g.you = fromMe == senderWhite ? 1 : -1;
             games.put(g.id, g);
@@ -356,7 +358,7 @@ final class ChessOnline {
             Sfx.notify(1.2F);
             return;
         }
-        Banners.alert(g.other, "Chess", text);
+        Banners.alert(PhoneUI.Page.CHESS, g.other, "Chess", text);
         Sfx.notify(1.0F);
     }
 
@@ -395,16 +397,22 @@ final class ChessOnline {
         for (Game g : list) games.put(g.id, g);
     }
 
+    private static Game oldest() {
+        return java.util.Collections.min(games.values(), java.util.Comparator.comparingLong(g -> g.time));
+    }
+
     private static void save() {
         dirty = false;
-        while (games.size() > 30) games.remove(games.keySet().iterator().next());   // oldest first
+        while (games.size() > KEEP) games.values().remove(oldest());
         Properties p = new Properties();
         for (Game g : games.values()) {
             String flags = (g.mine ? "m" : "") + (g.accepted ? "a" : "") + (g.declined ? "d" : "") + (g.resigned == 1 ? "R" : g.resigned == -1 ? "r" : "");
             p.setProperty(g.id, String.join("|", g.other.toString(), String.valueOf(g.time), g.you == 1 ? "1" : "-1", flags, String.join(" ", g.moves), ""));
         }
-        try (var out = Files.newBufferedWriter(FILE, StandardCharsets.UTF_8)) {
+        try {
+            java.io.StringWriter out = new java.io.StringWriter();
             p.store(out, "Chess games with friends");
+            SaveFile.write(FILE, out.toString());
         } catch (Exception e) {
             Phone.LOG.warn("Couldn't save chess games: {}", e.toString());
         }

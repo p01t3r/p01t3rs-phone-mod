@@ -62,6 +62,7 @@ final class SpotifyBridge {
     private static Process ps;
     private static Writer psIn;
     private static BufferedReader psOut;
+    private static boolean hooked;
 
     private enum Os { WINDOWS, MAC, LINUX, OTHER }
 
@@ -346,13 +347,18 @@ final class SpotifyBridge {
             }, "p01t3rphone spotify errors");
             drain.setDaemon(true);
             drain.start();
-            Runtime.getRuntime().addShutdownHook(new Thread(() -> {
-                if (ps != null) ps.destroy();
-            }));
+            if (!hooked) {   // once, not for every PowerShell started
+                hooked = true;
+                Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+                    if (ps != null) ps.destroy();
+                }));
+            }
         }
         psIn.write(command + "\n");
         psIn.flush();
+        var stuck = stopAfter(ps, 30);   // no answer: closed, and started again next time
         String line = psOut.readLine();
+        stuck.cancel(false);
         if (line != null) line = line.replace("\uFEFF", "");   // a byte-order mark can come first
         if (line == null) {
             ps.destroy();
@@ -372,12 +378,19 @@ final class SpotifyBridge {
         }
     }
 
+    /** Closes a program that hasn't answered in {@code seconds} (cancel it once it has). */
+    private static java.util.concurrent.CompletableFuture<Void> stopAfter(Process p, int seconds) {
+        return java.util.concurrent.CompletableFuture.runAsync(p::destroyForcibly, java.util.concurrent.CompletableFuture.delayedExecutor(seconds, TimeUnit.SECONDS));
+    }
+
     /** Runs a program and returns what it printed ("" if it couldn't run or took too long). */
     private static String run(List<String> cmd) {
         try {
             Process p = new ProcessBuilder(cmd).redirectErrorStream(true).start();
+            var stuck = stopAfter(p, 5);
             byte[] out = p.getInputStream().readAllBytes();
-            if (!p.waitFor(5, TimeUnit.SECONDS)) p.destroy();
+            p.waitFor();
+            stuck.cancel(false);
             return new String(out, StandardCharsets.UTF_8);
         } catch (Exception e) {
             return "";

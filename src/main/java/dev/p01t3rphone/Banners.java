@@ -59,11 +59,15 @@ final class Banners {
         Long prev = seen.get(channel);
         if (prev != null && msgId <= prev) return;
         seen.put(channel, msgId);
-        if (sender != null && sender.equals(EssentialBridge.me)) return;   // your own message (typed, or sent by an app): no notification
+        if (sender != null && sender.equals(EssentialBridge.me)) {   // your own message (typed, or sent by an app): no notification
+            waiting.remove(channel);
+            return;
+        }
         MineFinder.Tag mf = MineFinder.parse(text);
         if (mf != null && !mf.kind().equals("req")) return;   // MineFinder's behind-the-scenes messages: no banner
         if (mf != null) text = MineFinder.clean(text);
         if (!primed || (prev == null && unread <= 0)) return;   // loading old history, not a new message
+        waiting.add(channel);
         if (PhoneConfig.silent) return;   // notifications off (the phone's top left button): no pop-up or sound (it's on the lock screen, as an unread chat)
         if (Phone.held() && PhoneUI.page == PhoneUI.Page.CHAT && PhoneUI.chatId == channel) return;   // you're looking at it
         Sfx.notify(1.0F);   // the chosen notification sound
@@ -86,27 +90,42 @@ final class Banners {
     }
 
     /** Any other banner (a player joining, a timer going off): the caller checks whether it should show. */
-    static void alert(UUID face, String title, String text) {
+    static void alert(PhoneUI.Page app, UUID face, String title, String text) {
         Banner b = new Banner(face, null, title, text, -1, false, 0);
-        lock.addFirst(b.at(System.currentTimeMillis()));   // kept for the lock screen until you unlock
-        while (lock.size() > 10) lock.removeLast();
+        keep(app, face, title, text);
         if (!PhoneConfig.silent) add(b);   // notifications off: no pop-up
     }
 
-    /** Joins, the timer...: shown on the lock screen until the phone's unlocked (unread chats show there anyway). */
-    private static final Deque<Banner> lock = new ArrayDeque<>();
+    /** Joins, the timer...: on the lock screen until their app is opened. */
+    private static final Deque<LockItem> lock = new ArrayDeque<>();
+    private static final java.util.Set<Long> waiting = new java.util.HashSet<>();   // chats with a message since Chat was last open
+    private static final Map<Long, Long> cleared = new HashMap<>();                 // each chat's newest message when Chat was last open
 
-    record LockItem(UUID face, String title, String text, long when) {
+    record LockItem(PhoneUI.Page app, UUID face, String title, String text, long when) {
+    }
+
+    /** Puts one on the lock screen (without a pop-up), in place of an older one about the same thing. */
+    static void keep(PhoneUI.Page app, UUID face, String title, String text) {
+        lock.removeIf(i -> i.app == app && i.title.equals(title) && java.util.Objects.equals(i.face, face));
+        lock.addFirst(new LockItem(app, face, title, text, System.currentTimeMillis()));
+        while (lock.size() > 30) lock.removeLast();
     }
 
     static java.util.List<LockItem> lockScreen() {
-        java.util.List<LockItem> out = new java.util.ArrayList<>();
-        for (Banner b : lock) out.add(new LockItem(b.face, b.title, b.text, b.at));
-        return out;
+        return java.util.List.copyOf(lock);
     }
 
-    static void unlocked() {
-        lock.clear();
+    /** Whether a chat belongs on the lock screen: something new in it since Chat was last open. */
+    static boolean onLock(EssentialBridge.Chat c) {
+        return (c.unread() > 0 || waiting.contains(c.id())) && c.lastId() > cleared.getOrDefault(c.id(), -1L);
+    }
+
+    /** An app is on screen (every tick): its notifications leave the lock screen. */
+    static void opened(PhoneUI.Page app) {
+        lock.removeIf(i -> i.app == app);
+        if (app != PhoneUI.Page.LIST && app != PhoneUI.Page.CHAT) return;
+        waiting.clear();
+        for (EssentialBridge.Chat c : EssentialBridge.chats) cleared.put(c.id(), c.lastId());
     }
 
     /** What the phone says after you do something: a short notification from the app you're in. */
@@ -147,7 +166,6 @@ final class Banners {
         seen.clear();
         primed = false;
         queue.clear();
-        lock.clear();
         showing = null;
     }
 
@@ -206,7 +224,19 @@ final class Banners {
         }
         int room = x + w - 4 - tx;
         g.text(font, fit(font, b.title, room), tx, y + 3, 0xFFFFFFFF, false);
-        g.text(font, fit(font, b.text, room), tx, y + 13, 0xFFB4B4BA, false);
+        if (!Emoji.has(b.text)) g.text(font, fit(font, b.text, room), tx, y + 13, 0xFFB4B4BA, false);
+        else {   // emojis as pictures
+            int ex = tx;
+            for (Emoji.Seg seg : Emoji.fit(b.text, font::width, room)) {
+                if (seg.text() != null) {
+                    g.text(font, seg.text(), ex, y + 13, 0xFFB4B4BA, false);
+                    ex += font.width(seg.text());
+                } else {
+                    Platform.P.blit(g, seg.emoji(), ex, y + 12, 0f, 0f, 9, 9, 32, 32, 32, 32);
+                    ex += 10;
+                }
+            }
+        }
     }
 
     /** With the phone out: drops down from the top of its screen, under the status bar. Tap to open (or dismiss). */
@@ -229,7 +259,7 @@ final class Banners {
         }
         float room = x1 - 4 - tx;
         c.text(PhoneUI.fit(c, b.title, room), tx, y0 + 4, 0xFFFFFFFF);
-        c.text(PhoneUI.fit(c, b.text, room), tx, y0 + 14, 0xFFB4B4BA);
+        Emoji.drawFit(c, b.text, tx, y0 + 14, room, 0xFFB4B4BA);
         long channel = b.channel;
         c.hit(x0, y0, x1, y1, p -> {
             showing = b.at(Util.getMillis() - b.showMs());   // slides away

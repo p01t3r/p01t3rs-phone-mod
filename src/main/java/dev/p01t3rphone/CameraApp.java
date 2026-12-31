@@ -181,6 +181,9 @@ public final class CameraApp {
 
     // ------------------------------------------------------------------ phone screen
 
+    /** The live views' tint: a touch less green, so no plain grey comes out as the text shadow colour (see Images.toNative). */
+    private static final int VIEW = 0xFFFFF7FF;
+
     static void draw(Canvas c) {
         int W = PhoneUI.W, H = PhoneUI.H;
         c.fill(0, 0, W, H, 0xFF000000, 0);
@@ -195,7 +198,7 @@ public final class CameraApp {
         if (selfie && SelfiePreview.ready) {   // you, flipped like a mirror
             c.gradient(sx, sy, sx + s, sy + s, 0xFF5B6475, 0xFF23262E, 1);
             c.exact(true);
-            c.image(SelfiePreview.ID, sx, sy, sx + s, sy + s, 1, 1, 0, 0, 2);   // stored upside down; u flipped for the mirror
+            c.image(SelfiePreview.ID, sx, sy, sx + s, sy + s, 1, 1, 0, 0, VIEW, 2);   // stored upside down; u flipped for the mirror
             c.exact(false);
             // drag the picture to slide the phone a little (double-click puts it back in the middle)
             float perPx = 2F / s;
@@ -228,14 +231,14 @@ public final class CameraApp {
         } else if (BackCameraView.needed()) {   // a shader pack is on: the phone's own drawing of the view
             if (BackCameraView.ready) {
                 c.exact(true);
-                c.image(BackCameraView.ID, sx, sy, sx + s, sy + s, 0, 1, 1, 0, 1);   // stored upside down: flip
+                c.image(BackCameraView.ID, sx, sy, sx + s, sy + s, 0, 1, 1, 0, VIEW, 1);   // stored upside down: flip
                 c.exact(false);
             }
         } else if (CameraPreview.ready && CameraPreview.width > 0 && CameraPreview.height > 0) {
             float w = CameraPreview.width, h = CameraPreview.height, side = Math.min(w, h);
             float u0 = (w - side) / 2 / w, u1 = 1 - u0, vTop = 1 - (h - side) / 2 / h, vBottom = 1 - vTop;
             c.exact(true);   // a live picture, not pixel art
-            c.image(CameraPreview.ID, sx, sy, sx + s, sy + s, u0, vTop, u1, vBottom, 1);   // stored upside down: flip
+            c.image(CameraPreview.ID, sx, sy, sx + s, sy + s, u0, vTop, u1, vBottom, VIEW, 1);   // stored upside down: flip
             c.exact(false);
         } else {
             java.util.List<String> lines = PhoneUI.wrap("Frame the square on your screen", s - 10);

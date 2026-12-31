@@ -18,12 +18,18 @@ import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.ServerList;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
+import net.minecraft.network.chat.numbers.StyledFormat;
+import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Util;
 import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.level.storage.LevelSummary;
+import net.minecraft.world.scores.Objective;
+import net.minecraft.world.scores.PlayerScoreEntry;
+import net.minecraft.world.scores.PlayerTeam;
+import net.minecraft.world.scores.Scoreboard;
 
 /**
- * Server: who's on (you first), their ping and how long they've been on, and a ping for when someone joins. How long
+ * Server: the scoreboard, who's on (you first), their ping and how long they've been on, and a ping for when someone joins. How long
  * counts from when you saw them arrive; people already on when you joined show "+" (at least that long).
  */
 final class ServerApp {
@@ -43,11 +49,11 @@ final class ServerApp {
     private ServerApp() {
     }
 
-    // the pages: who's on, your worlds, your servers
+    // the pages: the scoreboard, who's on, your worlds, your servers
     private static int tab;
-    private static final String[] TABS = {"Players", "Single", "Multi"};
+    private static final String[] TABS = {"Scoreboard", "Players", "Single", "Multi"};
     private static List<LevelSummary> worlds;     // null: loading
-    private static boolean worldsFailed;
+    private static boolean worldsFailed, worldsLoading;
     private static List<ServerData> servers;
     // switching: asked first, then done at the start of a tick, one at a time
     private static String askTitle, askWhat;
@@ -55,8 +61,11 @@ final class ServerApp {
     private static boolean switching;
 
     static void reset() {
+        tab = 0;
         scroll = 0;
         askJoin = null;
+        worlds = null;   // read again: new ones since last time
+        servers = null;
         add.set("");
         search.set("");
     }
@@ -126,7 +135,7 @@ final class ServerApp {
             }
             String name = p.getProfile().name();
             if (alerting(name) && HomeScreen.installed("server")) {   // silent: still on the lock screen, just no pop-up or sound
-                Banners.alert(id, name, "Joined the server");
+                Banners.alert(PhoneUI.Page.SERVER, id, name, "Joined the server");
                 Sfx.notify(1.4F);
             }
         }
@@ -135,7 +144,7 @@ final class ServerApp {
             before.remove(id);
             String name = names.get(id);
             if (name != null && alerting(name) && HomeScreen.installed("server") && now - joinedAt >= 4000) {
-                Banners.alert(id, name, "Left the server");
+                Banners.alert(PhoneUI.Page.SERVER, id, name, "Left the server");
                 Sfx.notify(0.9F);
             }
         }
@@ -163,17 +172,21 @@ final class ServerApp {
         String count = all.size() + " on";
         c.text(count, W - 6 - c.width(count), 18, Theme.mut);
         tabs(c, W);
-        if (tab == 1) {
+        if (tab == 0) {
+            scoreboardPage(c, W, H, mc);
+            return;
+        }
+        if (tab == 2) {
             worldsPage(c, W, H, mc);
             confirm(c, W, H);
             return;
         }
-        if (tab == 2) {
+        if (tab == 3) {
             serversPage(c, W, H, mc);
             confirm(c, W, H);
             return;
         }
-        PhoneUI.searchBar(c, search, 44);
+        PhoneUI.searchBar(c, search, tabsEnd);
         String query = search.get().trim().toLowerCase(Locale.ROOT);
         String where = mc.getSingleplayerServer() != null ? "Single player" : mc.getCurrentServer() != null ? mc.getCurrentServer().name : "";
 
@@ -196,7 +209,7 @@ final class ServerApp {
         for (PlayerInfo p : list) onNames.add(p.getProfile().name().toLowerCase(Locale.ROOT));
         for (String a : alerts()) if (!onNames.contains(a) && (query.isEmpty() || a.contains(query))) away.add(a);
 
-        float top = 60, row = 20;
+        float top = tabsEnd + 16, row = 20;
         float content = 12 + list.size() * row + 16 + away.size() * 14 + 20;
         maxScroll = Math.max(0, content - (H - top));
         scroll = Math.min(scroll, maxScroll);
@@ -275,36 +288,109 @@ final class ServerApp {
 
     // ------------------------------------------------------------------ switching worlds and servers
 
+    private static float tabsEnd = 44;   // where the page starts, under the tabs
+
+    /** The tabs: in a row, or two rows of two when they don't fit (the phone upright). */
     private static void tabs(Canvas c, int W) {
-        float y = 29, gap = 2, tw = (W - 8 - 2 * gap) / 3F;
-        for (int i = 0; i < 3; i++) {
-            float x0 = Math.round(4 + i * (tw + gap)), x1 = Math.round(4 + i * (tw + gap) + tw);
-            boolean on = tab == i, hot = PhoneUI.hover(x0, y, x1, y + 12);
-            c.round(x0, y, x1, y + 12, 2, on ? Theme.accent : hot ? Theme.hover : Theme.section, 1);
-            String l = PhoneUI.fit(c, TABS[i], x1 - x0 - 2);
-            c.text(l, Math.round((x0 + x1 - c.width(l)) / 2), y + 2, on ? Theme.onAccent : Theme.txt);
-            final int t = i;
-            c.hit(x0, y, x1, y + 12, p -> {
-                if (tab == t) return;
-                tab = t;
-                scroll = 0;
-                if (t == 1) loadWorlds();
-                if (t == 2) loadServers();
-            });
+        float gap = 2, need = 0;
+        for (String t : TABS) need += c.width(t) + 6 + gap;
+        int per = need - gap <= W - 8 ? TABS.length : 2;
+        float y = 29;
+        for (int from = 0; from < TABS.length; from += per, y += 14) {
+            // each as wide as its name needs, the room left over shared out
+            float used = gap * (per - 1);
+            for (int i = from; i < from + per; i++) used += c.width(TABS[i]);
+            float pad = (W - 8 - used) / per, x = 4;
+            for (int i = from; i < from + per; i++) {
+                float w = c.width(TABS[i]) + pad, x0 = Math.round(x), x1 = Math.round(x + w), y0 = y;
+                x += w + gap;
+                boolean on = tab == i, hot = PhoneUI.hover(x0, y0, x1, y0 + 12);
+                c.round(x0, y0, x1, y0 + 12, 2, on ? Theme.accent : hot ? Theme.hover : Theme.section, 1);
+                c.text(TABS[i], Math.round((x0 + x1 - c.width(TABS[i])) / 2), y0 + 2, on ? Theme.onAccent : Theme.txt);
+                final int t = i;
+                c.hit(x0, y0, x1, y0 + 12, p -> {
+                    if (tab == t) return;
+                    tab = t;
+                    scroll = 0;
+                    PhoneUI.unfocus();
+                    if (t == 2) loadWorlds();
+                    if (t == 3) loadServers();
+                });
+            }
         }
+        tabsEnd = y + 1;
+    }
+
+    // ------------------------------------------------------------------ the scoreboard
+
+    private static final int BOARD = 0xFF151517;   // the dark page colour (in light mode too: the lines are made for a dark background)
+    private static final java.util.Comparator<PlayerScoreEntry> ORDER = java.util.Comparator.comparing(PlayerScoreEntry::value).reversed()
+            .thenComparing(PlayerScoreEntry::owner, String.CASE_INSENSITIVE_ORDER);   // the game's own
+
+    private static void scoreboardPage(Canvas c, int W, int H, Minecraft mc) {
+        float ty = tabsEnd - 1, tx = W - 7 - 24;
+        c.text(PhoneUI.fit(c, "Show Sidebar", tx - 8), 6, ty + 4, Theme.txt);
+        c.image(PhoneConfig.sidebar ? Tex.TOGGLE_ON : Tex.TOGGLE_OFF, tx, ty, 24, 16, 3);
+        c.hit(0, ty, W, ty + 16, p -> {
+            PhoneConfig.sidebar = !PhoneConfig.sidebar;
+            if (PhoneConfig.sidebar) Sidebar.announce(mc);
+            PhoneUI.settingsChanged();
+            PhoneUI.saveIfChanged();
+        });
+        float top = ty + 17;
+        c.fill(0, top, W, H, BOARD, 1);
+        maxScroll = 0;
+        Objective o = mc.level == null ? null : Sidebar.shown(mc);
+        if (o == null) {
+            String m = "No scoreboard here";
+            c.text(m, Math.round((W - c.width(m)) / 2F), Math.round((top + H) / 2F - 4), 0xFFD0D0D4);
+            return;
+        }
+        Scoreboard sb = o.getScoreboard();
+        var format = o.numberFormatOrDefault(StyledFormat.SIDEBAR_DEFAULT);
+        var title = o.getDisplayName().getVisualOrderText();
+        List<FormattedCharSequence[]> lines = new ArrayList<>();
+        float widest = c.width(title);
+        for (PlayerScoreEntry e : sb.listPlayerScores(o).stream().filter(e -> !e.isHidden()).sorted(ORDER).limit(15).toList()) {
+            var name = PlayerTeam.formatNameForTeam(sb.getPlayersTeam(e.owner()), e.ownerName()).getVisualOrderText();
+            var score = e.formatValue(format).getVisualOrderText();
+            lines.add(new FormattedCharSequence[]{name, score});
+            float sw = c.width(score);
+            widest = Math.max(widest, c.width(name) + (sw > 0 ? c.width(": ") + sw : 0));
+        }
+        // made smaller when it's wider than the phone, so no line is cut
+        float room = W - 10, k = Math.min(1, room / Math.max(1, widest)), row = 9 * k;
+        float content = 6 + row + 2 + lines.size() * row + 4;
+        maxScroll = Math.max(0, content - (H - top));
+        scroll = Math.min(scroll, maxScroll);
+        c.clip(top, H);
+        float x0 = (W - Math.max(widest * k, Math.min(room, 80))) / 2, x1 = W - x0, y = top + 6 - scroll;
+        c.text(title, (W - c.width(title) * k) / 2, y, 0xFFFFFFFF, k);
+        y += row + 2;
+        for (FormattedCharSequence[] l : lines) {
+            c.text(l[0], x0, y, 0xFFFFFFFF, k);
+            c.text(l[1], x1 - c.width(l[1]) * k, y, 0xFFFFFFFF, k);
+            y += row;
+        }
+        c.noClip();
+        PhoneUI.scrollbar(c, top, H, scroll, maxScroll, v -> scroll = v);
     }
 
     private static void loadWorlds() {
         worlds = null;
         worldsFailed = false;
+        if (worldsLoading) return;   // asked every frame until they're in: one read at a time
+        worldsLoading = true;
         Minecraft mc = Minecraft.getInstance();
         try {
             mc.getLevelSource().loadLevelSummaries(mc.getLevelSource().findLevelCandidates()).whenComplete((list, err) -> mc.execute(() -> {
+                worldsLoading = false;
                 if (err != null || list == null) worldsFailed = true;
                 else worlds = new ArrayList<>(list);
             }));
         } catch (Exception e) {
             worldsFailed = true;
+            worldsLoading = false;
         }
     }
 
@@ -334,23 +420,32 @@ final class ServerApp {
 
     private static void worldsPage(Canvas c, int W, int H, Minecraft mc) {
         if (worlds == null && !worldsFailed) loadWorlds();
-        float top = 44, row = 22;
+        float top = tabsEnd, row = 22;
         if (worlds == null) {
             String m = worldsFailed ? "Couldn't read your worlds" : "Loading...";
             c.text(m, (W - c.width(m)) / 2F, H / 2F, Theme.mut);
             return;
         }
-        if (worlds.isEmpty()) {
+        String cur = currentWorld(mc);
+        // the game leaves the world you're in out of its list (it's in use): shown on top here
+        boolean missing = cur != null && worlds.stream().noneMatch(w -> w.getLevelId().equals(cur));
+        if (worlds.isEmpty() && !missing) {
             String m = "No worlds yet";
             c.text(m, (W - c.width(m)) / 2F, H / 2F, Theme.mut);
             return;
         }
-        String cur = currentWorld(mc);
-        maxScroll = Math.max(0, worlds.size() * row + 4 - (H - top));
+        maxScroll = Math.max(0, (worlds.size() + (missing ? 1 : 0)) * row + 4 - (H - top));
         scroll = Math.min(scroll, maxScroll);
         c.clip(top, H);
         float y = top + 2 - Math.round(scroll);
         java.time.format.DateTimeFormatter fmt = java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ROOT);
+        if (missing) {
+            c.fill(0, y, W, y + row, Canvas.lerp(Theme.bg, Theme.accent, 0.12F), 1);
+            c.text(PhoneUI.fit(c, mc.getSingleplayerServer().getWorldData().getLevelName(), W - 12), 6, y + 3, Theme.txt);
+            c.text("Playing", 6, y + 12, Theme.accent);
+            c.fill(6, y + row - 1, W, y + row, Theme.line, 1);
+            y += row;
+        }
         for (LevelSummary w : worlds) {
             if (y + row >= top && y <= H) {
                 boolean playing = w.getLevelId().equals(cur), locked = w.isLocked() && !playing;
@@ -378,7 +473,7 @@ final class ServerApp {
 
     private static void serversPage(Canvas c, int W, int H, Minecraft mc) {
         if (servers == null) loadServers();
-        float top = 44, row = 22;
+        float top = tabsEnd, row = 22;
         if (servers.isEmpty()) {
             String m = "No servers saved";
             c.text(m, (W - c.width(m)) / 2F, H / 2F, Theme.mut);

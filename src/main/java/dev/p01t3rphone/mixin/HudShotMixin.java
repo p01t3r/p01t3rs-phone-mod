@@ -13,4 +13,10 @@ public abstract class HudShotMixin {
     private void p01t3rphone$hideForShot(CallbackInfo ci) {
         if (dev.p01t3rphone.PhoneShot.hideHud()) ci.cancel();
     }
+
+    /** The scoreboard at the side, switched off in the Server app. */
+    @Inject(method = "displayScoreboardSidebar", at = @At("HEAD"), cancellable = true, require = 0)
+    private void p01t3rphone$sidebar(CallbackInfo ci) {
+        if (!dev.p01t3rphone.PhoneConfig.sidebar) ci.cancel();
+    }
 }

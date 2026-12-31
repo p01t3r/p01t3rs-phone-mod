@@ -2,7 +2,7 @@
 
 A map of the source, for anyone who wants to look around or change something. You don't need any of this to use the mod.
 
-This guide describes version **1.60.5**, the version in this repository. Almost every file also starts with a comment that says what it does.
+This guide describes version **1.64.0**, the version in this repository. Almost every file also starts with a comment that says what it does.
 
 ## Start here
 
@@ -33,7 +33,9 @@ Minecraft draws your hands
 |---|---|
 | `src/main/java/dev/p01t3rphone` | the phone and its apps |
 | `.../mixin` | the hooks into Minecraft |
-| `.../compat` | settings screens for Mod Menu and Cloth Config, and choosing hooks for the game's version |
+| `src/main/java/dev/p01t3rearth` | Minecraft Earth, an app that's still being made |
+| `.../compat` | settings screens for Mod Menu and Cloth Config, getting along with other mods, and choosing hooks for the game's version |
+| `.../essentialmixin` | the one hook into Essential |
 | `src/v263`, `src/v264` | the few parts that differ between Minecraft 26.3 and 26.4 |
 | `src/main/resources` | pictures, the phone's models, key names, and `fabric.mod.json` |
 
@@ -46,9 +48,12 @@ Minecraft draws your hands
 | [Phone](src/main/java/dev/p01t3rphone/Phone.java) | start-up, keys, mouse, and the 20-times-a-second tick |
 | [PhoneUI](src/main/java/dev/p01t3rphone/PhoneUI.java) | the open app, clicks, typing, scrolling, and the Chat app |
 | [HomeScreen](src/main/java/dev/p01t3rphone/HomeScreen.java) | app icons, pages, folders, edit mode, and the list of all apps (`APPS`) |
-| [AppStore](src/main/java/dev/p01t3rphone/AppStore.java) | adding and removing apps |
+| [AppStore](src/main/java/dev/p01t3rphone/AppStore.java), [DevLock](src/main/java/dev/p01t3rphone/DevLock.java) | adding and removing apps, and the dev password for ones still being made |
+| [Addons](src/main/java/dev/p01t3rphone/Addons.java) | lets other mods add apps to the phone |
+| [HomeBlur](src/main/java/dev/p01t3rphone/HomeBlur.java) | the blurred home screen behind an open folder |
 | [LockScreen](src/main/java/dev/p01t3rphone/LockScreen.java), [ControlCentre](src/main/java/dev/p01t3rphone/ControlCentre.java), [Banners](src/main/java/dev/p01t3rphone/Banners.java) | lock screen, the pull-down panel, notifications |
 | [SettingsApp](src/main/java/dev/p01t3rphone/SettingsApp.java), [PhoneConfig](src/main/java/dev/p01t3rphone/PhoneConfig.java) | the Settings app, and the settings themselves (loading and saving) |
+| [SaveFile](src/main/java/dev/p01t3rphone/SaveFile.java) | writes save files safely, so a crash can't leave half a file |
 | [Theme](src/main/java/dev/p01t3rphone/Theme.java) | colours and wallpapers |
 | [ScreenTime](src/main/java/dev/p01t3rphone/ScreenTime.java) | how long the phone has been out |
 | [PhoneShot](src/main/java/dev/p01t3rphone/PhoneShot.java) | screenshots of the phone's screen |
@@ -92,7 +97,7 @@ Minecraft draws your hands
 | [MapsApp](src/main/java/dev/p01t3rphone/MapsApp.java), [MapData](src/main/java/dev/p01t3rphone/MapData.java), [MapWaypoints](src/main/java/dev/p01t3rphone/MapWaypoints.java), [VoxyMap](src/main/java/dev/p01t3rphone/VoxyMap.java) | Maps: the screen, the map itself, waypoints, and areas saved by Voxy |
 | [BrowserApp](src/main/java/dev/p01t3rphone/BrowserApp.java) | Browser (needs MCEF Modern) |
 | [SpotifyApp](src/main/java/dev/p01t3rphone/SpotifyApp.java), [SpotifyBridge](src/main/java/dev/p01t3rphone/SpotifyBridge.java) | Spotify: the screen, and controlling the Spotify app on your computer |
-| [ServerApp](src/main/java/dev/p01t3rphone/ServerApp.java) | who's online, join alerts, switching worlds and servers |
+| [ServerApp](src/main/java/dev/p01t3rphone/ServerApp.java), [Sidebar](src/main/java/dev/p01t3rphone/Sidebar.java) | the scoreboard, who's online, join alerts, switching worlds and servers; and hiding the game's own scoreboard |
 | [MineFinder](src/main/java/dev/p01t3rphone/MineFinder.java), [MineFinderQuestions](src/main/java/dev/p01t3rphone/MineFinderQuestions.java) | MineFinder, and its questions |
 
 ### Games
@@ -104,6 +109,24 @@ Minecraft draws your hands
 | [BoardGames](src/main/java/dev/p01t3rphone/BoardGames.java), [Connect4App](src/main/java/dev/p01t3rphone/Connect4App.java), [TicTacToeApp](src/main/java/dev/p01t3rphone/TicTacToeApp.java) | Connect 4 and Tic Tac Toe, and what they share |
 | [ChessApp](src/main/java/dev/p01t3rphone/ChessApp.java), [ChessGame](src/main/java/dev/p01t3rphone/ChessGame.java), [ChessAI](src/main/java/dev/p01t3rphone/ChessAI.java), [ChessOnline](src/main/java/dev/p01t3rphone/ChessOnline.java) | Chess: the screen, the rules, the computer player, and playing a friend |
 | [CraftMineApp](src/main/java/dev/p01t3rphone/CraftMineApp.java), [MiniWorld](src/main/java/dev/p01t3rphone/MiniWorld.java), [MiniView](src/main/java/dev/p01t3rphone/MiniView.java), [CraftMineIcons](src/main/java/dev/p01t3rphone/CraftMineIcons.java) | CraftMine: the game, its world, its 3D view, and its block icons |
+
+### Minecraft Earth (`p01t3rearth`)
+
+Still being made. It's off unless the app is on the phone, which needs the dev password.
+
+| File | What it does |
+|---|---|
+| [Earth](src/main/java/dev/p01t3rearth/Earth.java) | start-up, and what runs while the app is on |
+| [Spawns](src/main/java/dev/p01t3rearth/Spawns.java) | which wild mobs appear, and where |
+| [World](src/main/java/dev/p01t3rearth/World.java), [Model](src/main/java/dev/p01t3rearth/Model.java) | drawing mobs in the world |
+| [Battle](src/main/java/dev/p01t3rearth/Battle.java) | battles |
+| [Mon](src/main/java/dev/p01t3rearth/Mon.java), [Dex](src/main/java/dev/p01t3rearth/Dex.java) | one mob you own, and the list of every mob, type and move |
+| [Player](src/main/java/dev/p01t3rearth/Player.java), [Items](src/main/java/dev/p01t3rearth/Items.java) | levels, party, bag and daily limits, and what the items do |
+| [Pc](src/main/java/dev/p01t3rearth/Pc.java) | the PC screen on beacons |
+| [Trade](src/main/java/dev/p01t3rearth/Trade.java) | one trade with a friend |
+| [Save](src/main/java/dev/p01t3rearth/Save.java) | the save file |
+| [LevelRendererMixin](src/main/java/dev/p01t3rearth/mixin/LevelRendererMixin.java), [SelfieWorldMixin](src/main/java/dev/p01t3rearth/mixin/SelfieWorldMixin.java), [MinecraftMixin](src/main/java/dev/p01t3rearth/mixin/MinecraftMixin.java) | drawing mobs, and right-clicking them |
+| [EarthApp](src/main/java/dev/p01t3rphone/EarthApp.java), [EarthTrades](src/main/java/dev/p01t3rphone/EarthTrades.java) | its screens on the phone, and trading through Essential DMs |
 
 ### Hooks into Minecraft (`mixin`)
 
@@ -129,12 +152,15 @@ A mixin adds a little code to one of the game's own classes. An "Invoker" or "Ac
 | [LevelRendererMixin](src/main/java/dev/p01t3rphone/mixin/LevelRendererMixin.java), [HudShotMixin](src/main/java/dev/p01t3rphone/mixin/HudShotMixin.java), [HudAccessor](src/main/java/dev/p01t3rphone/mixin/HudAccessor.java) | hiding the block outline and the HUD when needed |
 | [MinecraftMixin](src/main/java/dev/p01t3rphone/mixin/MinecraftMixin.java) | no pause menu when you tab out with the phone in hand |
 | [ChatListenerMixin](src/main/java/dev/p01t3rphone/mixin/ChatListenerMixin.java), [ChatComponentMixin](src/main/java/dev/p01t3rphone/mixin/ChatComponentMixin.java) | spots voice chat invites in chat |
-| [EssentialNotifyMixin](src/main/java/dev/p01t3rphone/mixin/EssentialNotifyMixin.java) | turns off Essential's own message pop-up |
+| [ScoreboardMixin](src/main/java/dev/p01t3rphone/mixin/ScoreboardMixin.java) | hides the scoreboard at the side when Show Sidebar is off |
+| [EssentialNotifyMixin](src/main/java/dev/p01t3rphone/essentialmixin/EssentialNotifyMixin.java) | turns off Essential's own message pop-up |
 
-### Settings screens and version choice (`compat`)
+### Settings screens and other mods (`compat`)
 
 | File | What it does |
 |---|---|
+| [EssentialHook](src/main/java/dev/p01t3rphone/compat/EssentialHook.java) | switches on the hook into Essential, which loads later than other mods |
+| [FirstPersonModelCompat](src/main/java/dev/p01t3rphone/compat/FirstPersonModelCompat.java), [PunchyCompat](src/main/java/dev/p01t3rphone/compat/PunchyCompat.java) | keep those two mods from drawing over the phone |
 | [PhoneClothScreen](src/main/java/dev/p01t3rphone/compat/PhoneClothScreen.java), [PhoneClothFactory](src/main/java/dev/p01t3rphone/compat/PhoneClothFactory.java), [PhoneModMenu](src/main/java/dev/p01t3rphone/compat/PhoneModMenu.java) | the settings screen, and Mod Menu's button for it |
 | [PhoneMixinPlugin](src/main/java/dev/p01t3rphone/compat/PhoneMixinPlugin.java) | picks the hooks for the version that's running |
 
@@ -179,6 +205,7 @@ All in the `config` folder, and all start with `p01t3rphone`:
 | `_browser.json` | tabs, bookmarks and history |
 | `_maps` (folder) | the map and the phone's own waypoints |
 | `_spotify` (folder) | cover art |
+| `p01t3rearth` (folder) | Minecraft Earth saves |
 | `_seen.txt`, `_emoji_recent.txt` | players with the mod, recent emojis |
 
 Photos go in the normal `screenshots` folder.
