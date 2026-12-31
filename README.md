@@ -85,7 +85,7 @@ The code is in three parts: `src/main` runs on both versions, `src/v263` and `sr
 
 ## Reading the code
 
-New here? [CODE_GUIDE.md](CODE_GUIDE.md) explains where to start, what every file does, and how to add an app.
+New here? [CODE_GUIDE.md](CODE_GUIDE.md) explains where to start and what every file does.
 
 ## Notes
 

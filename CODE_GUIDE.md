@@ -192,11 +192,3 @@ Photos go in the normal `screenshots` folder.
 - **Browser**: the pages you open.
 
 The mod has no server of its own and never reads your login.
-
-## Adding an app
-
-1. Make `MyApp.java` with a `static void draw(Canvas c)`. Copy `CompassApp` to start.
-2. In `PhoneUI`, add it to the `Page` list and to `drawPage`. If it scrolls, add it to `scroll` too.
-3. In `HomeScreen`, add a `new App(...)` line, and its icon in `icon`.
-4. In `ScreenTime.app()`, give it a name.
-5. Put its icon in `src/main/resources/assets/p01t3rphone/textures/ui` and add it to `Tex`.
